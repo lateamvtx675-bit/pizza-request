@@ -1,6 +1,14 @@
 # Pizza Request
 
-Party game navigateur pour 3 à 6 amis. Mission : **Pizza Panic**. Les noms du jeu, de la mission et des rôles sont en anglais ; l’interface et les consignes sont en français. Aucune inscription, aucune IA, aucune commande ni transaction réelle.
+Party game navigateur pour 1 à 6 personnes, avec des bots pour compléter la brigade à 3 places minimum. Mission : **Pizza Panic**. Les noms du jeu, de la mission et des rôles sont en anglais ; l’interface et les consignes sont en français. Aucune inscription, aucune IA externe, aucune commande ni transaction réelle.
+
+## Jouer avec des bots
+
+Dans le lobby, l’hôte clique sur **Compléter avec des bots** pour atteindre trois places, puis sur **Ajouter un bot** s’il en souhaite davantage (six places au maximum). Les bots sont toujours prêts ; le bouton × permet de les retirer avant la manche. Dans un lobby complet, l’arrivée d’un humain remplace une place de bot.
+
+En solo, le joueur commence aux ingrédients et à la quantité : le bot lecteur affiche son bon dans le panneau **Le bon de la brigade**, et les bots se chargent de la livraison et de la validation. À plusieurs, si un humain possède le bon, il clique sur **Transmettre mon bon aux bots** pour leur communiquer uniquement les informations de son rôle. Ils attendent ces informations avant d’agir.
+
+Chaque bot utilise les permissions de son rôle, effectue une action environ toutes les 1,4 seconde, corrige la promotion et ferme la publicité s’il en est responsable. Les bots ne commandent que lorsque le panier correspond au bon communiqué, après un bref délai de vérification. La rotation les concerne aussi, et ils restent immobiles pendant les pauses et les déconnexions. L’hôte est toujours un humain. Aucune clé API ni service payant n’est nécessaire.
 
 ## Démarrer en local
 
@@ -11,7 +19,7 @@ npm ci
 npm run dev
 ```
 
-Ouvrir http://localhost:3000. Le même processus sert Vite et Socket.IO. Créer un salon, partager le lien, réunir au moins trois joueurs, cliquer chacun sur « Je suis prêt ! », puis lancer avec l’hôte.
+Ouvrir http://localhost:3000. Le même processus sert Vite et Socket.IO. Créer un salon, partager le lien ou compléter avec des bots, cliquer chacun sur « Je suis prêt ! », puis lancer avec l’hôte.
 
 ```sh
 npm run build
@@ -68,6 +76,8 @@ Pour le scénario navigateur, installer Google Chrome puis laisser `npm run dev`
 ```sh
 npm run test:browser
 ```
+
+Le scénario spécifique aux bots utilise la version de production : lancer `npm run build`, puis `PORT=3002 npm start` (PowerShell : `$env:PORT='3002'; npm start`) et, dans un autre terminal, `node tests/bots-browser.mjs`. Il vérifie une victoire solo au format téléphone, le retrait et l’ajout de bots, le rejeu, la rotation, la publicité et la validation humaine. `TEST_URL` permet de viser une autre URL, y compris le service Render.
 
 Le script ouvre trois contextes Google Chrome indépendants, dont un en 390 × 844 avec interaction tactile simulée. Il utilise le vrai chrono de 90 secondes et dure environ quatre minutes. Les captures et le rapport sont dans `test-results/`. Il vérifie la création du salon, les rôles distincts et les secrets, les changements synchronisés, un refus d’action non autorisée, une commande incorrecte, la pénalité, la reconnexion Socket.IO et par actualisation, la rotation, la promotion, la publicité, une victoire, le contrôle du rejeu par l’hôte et une défaite à zéro.
 
