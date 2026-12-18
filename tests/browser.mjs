@@ -76,6 +76,7 @@ try {
     path: "test-results/03-lobby.png",
     fullPage: true,
   });
+  await pages[0].getByRole("button", { name: /Chill ·/ }).click();
   for (const p of pages)
     await p
       .getByRole("button", { name: "Je suis prêt !", exact: true })
@@ -216,7 +217,7 @@ try {
   log("Promotion, publicité et victoire exacte vérifiées.");
   assert.equal((await send(pages[1], "replay")).ok, false);
   await pages[0]
-    .getByRole("button", { name: "Rejouer · Nouvelle commande ↻" })
+    .getByRole("button", { name: /Manche suivante|Nouvelle partie/ })
     .click();
   await waitPhase(pages[0], "lobby");
   for (const p of pages)
@@ -268,7 +269,7 @@ try {
           "publicité",
           "victoire",
           "rejouer hôte uniquement",
-          "défaite 90 s",
+          "défaite au chrono",
           "absence de débordement",
           "absence d’erreurs JavaScript",
         ],
