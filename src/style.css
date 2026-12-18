@@ -1311,6 +1311,7 @@ select:disabled {
 }
 .notice {
   bottom: 25px;
+  white-space: pre-line;
 }
 .error-toast {
   top: 20px;
