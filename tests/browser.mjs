@@ -83,28 +83,37 @@ try {
   await pages[0].getByRole("button", { name: "Lancer la mission →" }).click();
   await waitPhase(pages[0], "playing");
   const first = await Promise.all(pages.map(state));
+  const readerIndex = first.findIndex((s) => s.role.knows.includes("recette"));
+  const firstChef = first.findIndex((s) =>
+    s.role.controls.includes("ingredients"),
+  );
+  const firstValidator = first.findIndex((s) =>
+    s.role.controls.includes("submit"),
+  );
   assert.equal(new Set(first.map((s) => s.role.name)).size, 3);
-  assert.ok(first[0].role.private.ingredients);
-  assert.equal(first[1].role.private.ingredients, undefined);
-  assert.equal(first[2].role.private.address, undefined);
+  assert.ok(first[readerIndex].role.private.ingredients);
+  assert.equal(first[firstChef].role.private.ingredients, undefined);
+  assert.equal(first[firstValidator].role.private.address, undefined);
   assert.ok(
     first.every(
       (s) => s.target === undefined && s.players.every((p) => !p.token),
     ),
   );
-  const refused = await send(pages[0], "quantity", 3);
+  const refused = await send(pages[readerIndex], "quantity", 3);
   assert.equal(refused.ok, false);
   assert.match(refused.error, /rôle/);
   log("3 sessions, rôles distincts et permission serveur vérifiés.");
-  await pages[1].getByRole("button", { name: "Ajouter une pizza" }).click();
+  await pages[firstChef]
+    .getByRole("button", { name: "Ajouter une pizza" })
+    .click();
   await pages[0].waitForFunction(() => window.qaState.cart.quantity === 2);
   await pages[2].waitForFunction(() => window.qaState.cart.quantity === 2);
-  await pages[2]
+  await pages[firstValidator]
     .getByRole("button", { name: "Commander →", exact: true })
     .click();
   await pages[0].waitForFunction(() => window.qaState.wrong === 1);
   assert.ok((await state(pages[0])).remaining < 85000);
-  const double = await send(pages[2], "submit");
+  const double = await send(pages[firstValidator], "submit");
   assert.equal(double.ok, false);
   log(
     "Panier synchronisé, commande refusée, pénalité et double clic vérifiés.",
@@ -128,7 +137,7 @@ try {
     path: "test-results/04-partie-mobile.png",
     fullPage: true,
   });
-  const reader = first[0].role.private;
+  const reader = first[readerIndex].role.private;
   await pages[0].waitForFunction(
     () => window.qaState?.phase === "rotation",
     null,
@@ -176,7 +185,7 @@ try {
       })
       .click();
     await pages[chef].waitForFunction(
-      expected => window.qaState.cart.quantity === expected,
+      (expected) => window.qaState.cart.quantity === expected,
       q + (q < reader.quantity ? 1 : -1),
     );
   }
