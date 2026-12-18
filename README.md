@@ -2,13 +2,15 @@
 
 Party game navigateur pour 1 à 6 personnes, avec des bots pour compléter la brigade à 3 places minimum. Mission : **Pizza Panic**. Les noms du jeu, de la mission et des rôles sont en anglais ; l’interface et les consignes sont en français. Aucune inscription, aucune IA externe, aucune commande ni transaction réelle.
 
+À plusieurs, les rôles sont tirés au sort à chaque manche, hôte compris, avant la rotation à mi-parcours. En solo, Solo Chef conserve toutes les commandes.
+
 ## Jouer avec des bots
 
 Dans le lobby, l’hôte clique sur **Compléter avec des bots** pour atteindre trois places, puis sur **Ajouter un bot** s’il en souhaite davantage (six places au maximum). Les bots sont toujours prêts ; le bouton × permet de les retirer avant la manche. Dans un lobby complet, l’arrivée d’un humain remplace une place de bot.
 
-En solo, le joueur commence aux ingrédients et à la quantité : le bot lecteur affiche son bon dans le panneau **Le bon de la brigade**, et les bots se chargent de la livraison et de la validation. À plusieurs, si un humain possède le bon, il clique sur **Transmettre mon bon aux bots** pour leur communiquer uniquement les informations de son rôle. Ils attendent ces informations avant d’agir.
+En solo, le joueur est **Solo Chef** et garde tous les boutons dès le départ : ingrédients, quantité, adresse, publicité et validation. Les bots transmettent leurs informations, préparent la commande et la valident automatiquement. Leur activité réelle est affichée dans **Le bon de la brigade**. Le bouton **Mettre les bots en pause** permet de préparer soi-même le panier ; le chrono continue. **Relancer les bots** réactive leur aide. Il n’y a pas de rotation en solo : aucune commande n’est retirée au joueur à mi-parcours. À plusieurs, les rôles restent répartis ; si un humain possède le bon, il clique sur **Transmettre mon bon aux bots** pour leur communiquer uniquement les informations de son rôle.
 
-Chaque bot utilise les permissions de son rôle, effectue une action environ toutes les 1,4 seconde, corrige la promotion et ferme la publicité s’il en est responsable. Les bots ne commandent que lorsque le panier correspond au bon communiqué, après un bref délai de vérification. La rotation les concerne aussi, et ils restent immobiles pendant les pauses et les déconnexions. L’hôte est toujours un humain. Aucune clé API ni service payant n’est nécessaire.
+Chaque bot utilise les permissions de son rôle, effectue une action environ toutes les 1,4 seconde, corrige la promotion et ferme la publicité s’il en est responsable. Les bots ne commandent que lorsque le panier correspond au bon communiqué, après un bref délai de vérification. À plusieurs, la rotation les concerne aussi. Ils restent immobiles pendant les pauses et les déconnexions. L’hôte est toujours un humain. Aucune clé API ni service payant n’est nécessaire.
 
 ## Démarrer en local
 
