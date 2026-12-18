@@ -34,7 +34,7 @@ if (process.argv.includes("--production"))
   app.get("*", (_, res) => res.sendFile(path.join(root, "dist/index.html")));
 function broadcast(r) {
   for (const p of r.players)
-    if (p.connected) io.to(p.socketId).emit("state", game.view(r, p));
+    if (p.connected && !p.bot) io.to(p.socketId).emit("state", game.view(r, p));
 }
 io.on("connection", (socket) => {
   let seat = null;
