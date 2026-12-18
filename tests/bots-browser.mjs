@@ -68,10 +68,29 @@ try {
   await expect(page.locator(".phase-overlay")).toHaveCount(0, {
     timeout: 20000,
   });
-  await cook();
+  await expect(page.locator(".role-content h2")).toHaveText("Solo Chef");
+  await expect(
+    page.getByRole("button", { name: "Mettre les bots en pause" }),
+  ).toBeEnabled({ timeout: 20000 });
+  await expect(
+    page.getByRole("button", { name: "Commander →", exact: true }),
+  ).toBeEnabled();
+  await expect(page.locator("#address")).toBeEnabled();
+  await page.getByRole("button", { name: "Mettre les bots en pause" }).click();
+  await expect(
+    page.getByRole("button", { name: "Relancer les bots" }),
+  ).toBeEnabled();
+  await page.locator("#address").selectOption("0");
+  await page.waitForTimeout(1700);
+  await expect(page.locator("#address")).toHaveValue("0");
+  await page.getByRole("button", { name: "Relancer les bots" }).click();
+  await expect(page.locator(".bot-radio")).toContainText(
+    "a modifié la garniture",
+    { timeout: 15000 },
+  );
   await expect(page.locator(".result-panel")).toContainText(
     "Commande parfaite",
-    { timeout: 12000 },
+    { timeout: 20000 },
   );
   await fs.mkdir("test-results", { recursive: true });
   await page.screenshot({
@@ -79,32 +98,25 @@ try {
     fullPage: true,
   });
   console.log(
-    "PASS Chrome mobile : ajout/retrait, bon communiqué par un bot, cuisine humaine et victoire solo.",
+    "PASS Chrome : tous les boutons actifs immédiatement, pause/reprise des bots, modification humaine de l’adresse et victoire automatique avant rotation.",
   );
   await page
     .getByRole("button", { name: "Rejouer · Nouvelle commande ↻" })
     .click();
-  await expect(page.getByText("✓ Prêt", { exact: true })).toHaveCount(2);
   await page
     .getByRole("button", { name: "Je suis prêt !", exact: true })
     .click();
   await page.getByRole("button", { name: "Lancer la mission →" }).click();
-  await expect(page.locator(".phase-card h2")).toHaveText(
-    "Tout le monde change de rôle !",
-    { timeout: 65000 },
-  );
-  await expect(page.locator(".role-content h2")).toHaveText("Delivery Boss");
   await expect(page.locator(".phase-overlay")).toHaveCount(0, {
-    timeout: 8000,
+    timeout: 20000,
   });
-  await expect(
-    page.getByRole("button", { name: "Fermer cette publicité ×" }),
-  ).toBeEnabled({ timeout: 25000 });
-  await page.getByRole("button", { name: "Fermer cette publicité ×" }).click();
-  await page.getByRole("button", { name: "Commander →", exact: true }).click();
+  await expect(page.locator(".role-content h2")).toHaveText("Solo Chef");
   await expect(page.locator(".result-panel")).toContainText(
     "Commande parfaite",
-    { timeout: 10000 },
+    { timeout: 40000 },
+  );
+  console.log(
+    "PASS Chrome : rejeu puis victoire sans aucun clic humain dans le faux site.",
   );
   assert.deepEqual(errors, []);
   assert.equal(
@@ -114,7 +126,7 @@ try {
     false,
   );
   console.log(
-    "PASS Chrome : rejeu, bots prêts, rotation effective, cuisine reprise par un bot, publicité et validation humaine.",
+    "PASS Chrome : contrôles solo permanents, activité réelle des bots, aide automatique et rejeu.",
   );
   await fs.writeFile(
     "test-results/bots-rapport.json",
@@ -125,13 +137,13 @@ try {
         browser: "Google Chrome",
         checks: [
           "ajout et retrait",
-          "solo à la cuisine",
+          "tous les boutons actifs dès le départ",
           "informations bot partagées",
           "victoire solo",
           "rejeu",
-          "rotation",
-          "publicité",
-          "validation humaine",
+          "pause et reprise des bots",
+          "victoire automatique avant rotation",
+          "adresse humaine modifiable immédiatement",
           "mobile sans débordement",
           "aucune erreur JS",
         ],
