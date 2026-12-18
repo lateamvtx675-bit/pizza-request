@@ -1,0 +1,33 @@
+export type MissionItem = {
+  id: string;
+  name: string;
+  icon: string;
+  kind?: string;
+};
+export type Mission = {
+  id: string;
+  title: string;
+  icon: string;
+  brand: string;
+  domain: string;
+  subtitle: string;
+  status: string;
+  intro: string;
+  compose: string;
+  selection: string;
+  quantity: string;
+  destination: string;
+  placeholder: string;
+  unit: string;
+  plural: string;
+  article: string;
+  submit: string;
+  win: string;
+  tint: string;
+  soloRole: string;
+  roleNames: Record<string, string>;
+  items: MissionItem[];
+  addresses: string[];
+};
+export const MISSIONS: Record<string, Mission>;
+export const DEFAULT_MISSION: Mission;
