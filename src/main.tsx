@@ -9,6 +9,7 @@ type Player = {
   color: string;
   ready: boolean;
   connected: boolean;
+  bot: boolean;
 };
 type Cart = { ingredients: string[]; quantity: number; address: number | null };
 type Role = {
@@ -41,6 +42,7 @@ type State = {
   prepared?: Cart;
   events?: string[];
   highlights?: string[];
+  teamBrief?: Partial<Cart>;
 };
 type Catalog = {
   ingredients: { id: string; name: string; icon: string }[];
@@ -339,7 +341,7 @@ function App() {
               Parlez-vous, cliquez… et priez pour la pizza.
             </p>
             <div className="tags">
-              <span>☺ 3–6 joueurs</span>
+              <span>☺ 1–6 joueurs · bots possibles</span>
               <span>◷ 90 secondes</span>
               <span>↗ Chacun son écran</span>
             </div>
@@ -492,7 +494,9 @@ function App() {
                         <span>
                           {p.id === state.hostId
                             ? "♛ Hôte"
-                            : "Commis de compétition"}
+                            : p.bot
+                              ? "🤖 Coéquipier automatique"
+                              : "Commis de compétition"}
                         </span>
                       </div>
                       <span className={`ready-tag ${p.ready ? "yes" : ""}`}>
@@ -503,6 +507,15 @@ function App() {
                             : "En cuisine…"}
                       </span>
                       <span className="player-index">0{i + 1}</span>
+                      {host && p.bot && (
+                        <button
+                          className="remove-bot"
+                          aria-label={`Retirer ${p.name}`}
+                          onClick={() => act("removeBot", p.id)}
+                        >
+                          ×
+                        </button>
+                      )}
                     </div>
                   ))}
                   {Array.from(
@@ -512,6 +525,28 @@ function App() {
                         + Un pote manque à l’appel
                       </div>
                     ),
+                  )}
+                </div>
+                <div className="bot-lobby">
+                  <strong>🤖 Il manque du monde ?</strong>
+                  <p>
+                    Les bots complètent la brigade. Tu peux aussi jouer seul :
+                    tu cuisines, ils s’occupent du reste.
+                  </p>
+                  {host ? (
+                    <button
+                      className="button secondary wide"
+                      disabled={state.players.length >= 6}
+                      onClick={() =>
+                        act(state.players.length < 3 ? "fillBots" : "addBot")
+                      }
+                    >
+                      {state.players.length < 3
+                        ? "Compléter avec des bots"
+                        : "Ajouter un bot"}
+                    </button>
+                  ) : (
+                    <small>L’hôte peut ajouter des bots.</small>
                   )}
                 </div>
                 <div className="invite">
@@ -682,6 +717,40 @@ function App() {
                   <small>sec</small>
                 </div>
               </div>
+              {state.players.some((p) => p.bot) && (
+                <section
+                  className="bot-radio"
+                  aria-label="Bon transmis à la brigade"
+                >
+                  <div>
+                    <strong>🤖 Le bon de la brigade</strong>
+                    <small>
+                      Les bots annoncent leurs infos ici. Transmets ton bon si
+                      tu en as un.
+                    </small>
+                  </div>
+                  <p>
+                    {state.teamBrief?.ingredients
+                      ? `${state.teamBrief.quantity} pizza${state.teamBrief.quantity! > 1 ? "s" : ""} · ${ingredientNames(state.teamBrief.ingredients)}`
+                      : "Recette : en attente du lecteur du bon…"}
+                  </p>
+                  <p>
+                    {state.teamBrief?.address !== undefined &&
+                    state.teamBrief.address !== null
+                      ? `📍 ${catalog.addresses[state.teamBrief.address]}`
+                      : "Adresse : en attente du lecteur du bon…"}
+                  </p>
+                  {!!state.role?.knows.length && (
+                    <button
+                      className="button primary"
+                      disabled={phase !== "playing" || state.paused.length > 0}
+                      onClick={() => act("shareBrief")}
+                    >
+                      Transmettre mon bon aux bots
+                    </button>
+                  )}
+                </section>
+              )}
               <div className="game-grid">
                 <section
                   className="desktop-window"
