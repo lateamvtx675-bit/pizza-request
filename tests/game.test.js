@@ -8,6 +8,7 @@ function setup(n = 3) {
   for (let i = 2; i <= n; i++) g.join(r.code, `Joueur ${i}`, `s${i}`);
   r.players.forEach((p) => g.action(r, p, "ready", true));
   g.start(r, p);
+  r.roleOrder = r.players.map((p) => p.id); // Ordre stable pour isoler les règles de chaque test.
   const advance = (ms) => {
     now += ms;
     g.tick();
@@ -25,6 +26,30 @@ test("répartition 3 à 6 : chaque commande a exactement un responsable, informa
     for (const key of ["recette", "adresse"])
       assert.equal(roles.filter((r) => r.knows.includes(key)).length, 1);
   }
+});
+test("tirage des rôles : permutation contrôlable, hôte sans privilège, rotation conserve cette attribution", () => {
+  function draw(random) {
+    const g = new Game({ random });
+    const { r, p } = g.create("Host", "h");
+    g.join(r.code, "Friend 1", "f1");
+    g.join(r.code, "Friend 2", "f2");
+    r.players.forEach((p) => g.action(r, p, "ready", true));
+    g.start(r, p);
+    return { g, r, p };
+  }
+  const a = draw((max) => max - 1),
+    b = draw(() => 0);
+  assert.deepEqual(
+    a.r.roleOrder,
+    a.r.players.map((p) => p.id),
+  );
+  assert.ok(a.g.role(a.r, a.p).knows.includes("recette"));
+  assert.ok(b.g.role(b.r, b.p).controls.includes("submit"));
+  assert.equal(new Set(b.r.roleOrder).size, 3);
+  assert.equal(new Set(b.r.players.map((p) => b.g.role(b.r, p).name)).size, 3);
+  const before = b.g.role(b.r, b.p).name;
+  b.r.rotation = 1;
+  assert.notEqual(b.g.role(b.r, b.p).name, before);
 });
 test("cible réalisable et secrets absents des vues non autorisées", () => {
   for (let n = 3; n <= 6; n++) {
