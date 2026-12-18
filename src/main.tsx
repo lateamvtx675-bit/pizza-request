@@ -43,6 +43,9 @@ type State = {
   events?: string[];
   highlights?: string[];
   teamBrief?: Partial<Cart>;
+  solo?: boolean;
+  botsPaused?: boolean;
+  botActivity?: string[];
 };
 type Catalog = {
   ingredients: { id: string; name: string; icon: string }[];
@@ -255,7 +258,8 @@ function App() {
     state.phase === "playing" &&
     state.paused.length === 0 &&
     connected;
-  const owner = (c: string) => state?.owners?.[c] || "";
+  const owner = (c: string) =>
+    state?.solo ? "Toi + les bots" : state?.owners?.[c] || "";
   const ingredientNames = (ids: string[]) =>
     ids
       .map((id) => catalog.ingredients.find((i) => i.id === id)?.name || id)
@@ -530,8 +534,8 @@ function App() {
                 <div className="bot-lobby">
                   <strong>🤖 Il manque du monde ?</strong>
                   <p>
-                    Les bots complètent la brigade. Tu peux aussi jouer seul :
-                    tu cuisines, ils s’occupent du reste.
+                    Les bots complètent la brigade. En solo, tu gardes tous les
+                    boutons et ils préparent aussi la commande automatiquement.
                   </p>
                   {host ? (
                     <button
@@ -588,8 +592,9 @@ function App() {
                       Discord, à vous de jouer.
                     </li>
                     <li>
-                      <b>Surveille le chrono.</b> 90 secondes et une rotation à
-                      mi-parcours.
+                      <b>Surveille le chrono.</b> 90 secondes. En solo, tous les
+                      boutons restent disponibles ; à plusieurs, les rôles
+                      tournent à mi-parcours.
                     </li>
                   </ol>
                   <button
@@ -725,8 +730,9 @@ function App() {
                   <div>
                     <strong>🤖 Le bon de la brigade</strong>
                     <small>
-                      Les bots annoncent leurs infos ici. Transmets ton bon si
-                      tu en as un.
+                      {state.solo
+                        ? "Solo : tous les boutons sont actifs. Les bots préparent et commandent aussi pour toi."
+                        : "Les bots annoncent leurs infos ici. Transmets ton bon si tu en as un."}
                     </small>
                   </div>
                   <p>
@@ -734,6 +740,31 @@ function App() {
                       ? `${state.teamBrief.quantity} pizza${state.teamBrief.quantity! > 1 ? "s" : ""} · ${ingredientNames(state.teamBrief.ingredients)}`
                       : "Recette : en attente du lecteur du bon…"}
                   </p>
+                  {state.solo && (
+                    <>
+                      <button
+                        className="button secondary"
+                        disabled={
+                          phase !== "playing" || state.paused.length > 0
+                        }
+                        onClick={() => act("toggleBots")}
+                      >
+                        {state.botsPaused
+                          ? "Relancer les bots"
+                          : "Mettre les bots en pause"}
+                      </button>
+                      <small>
+                        {state.botsPaused
+                          ? "Bots en pause : à toi de jouer, le chrono continue."
+                          : "Bots en action : ils suivent le bon et réparent le panier."}
+                      </small>
+                    </>
+                  )}
+                  {state.botActivity?.map((message, i) => (
+                    <p key={`${i}:${message}`} className="bot-activity">
+                      ↳ {message}
+                    </p>
+                  ))}
                   <p>
                     {state.teamBrief?.address !== undefined &&
                     state.teamBrief.address !== null
@@ -1055,8 +1086,9 @@ function App() {
                         )}
                       </div>
                       <p className="role-tip">
-                        ↻ À 45 secondes, chacun récupère le rôle de son voisin.
-                        Le panier reste en place.
+                        {state.solo
+                          ? "Tu gardes toutes les commandes pendant la manche. Mets les bots en pause pour préparer la pizza toi-même."
+                          : "↻ À 45 secondes, chacun récupère le rôle de son voisin. Le panier reste en place."}
                       </p>
                       <p className="micro">
                         Parlez en personne ou sur Discord.
