@@ -54,13 +54,14 @@ try {
     .getByRole("button", { name: "Créer un salon →", exact: true })
     .click();
   await page.getByRole("button", { name: "Compléter avec des bots" }).click();
-  await expect(page.locator(".player-row")).toHaveCount(3);
-  await expect(page.getByText("🤖 Coéquipier automatique")).toHaveCount(2);
+  await expect(page.locator(".player-row")).toHaveCount(2);
+  await expect(page.getByText("🤖 Coéquipier automatique")).toHaveCount(1);
   await page
     .getByRole("button", { name: "Retirer Pizza Bot 1", exact: true })
     .click();
-  await expect(page.locator(".player-row")).toHaveCount(2);
+  await expect(page.locator(".player-row")).toHaveCount(1);
   await page.getByRole("button", { name: "Compléter avec des bots" }).click();
+  await page.getByRole("button", { name: /Chill ·/ }).click();
   await page
     .getByRole("button", { name: "Je suis prêt !", exact: true })
     .click();
@@ -68,7 +69,7 @@ try {
   await expect(page.locator(".phase-overlay")).toHaveCount(0, {
     timeout: 20000,
   });
-  await expect(page.locator(".role-content h2")).toHaveText("Solo Chef");
+  await expect(page.locator(".role-content h2")).toHaveText(/Solo/);
   await expect(
     page.getByRole("button", { name: "Mettre les bots en pause" }),
   ).toBeEnabled({ timeout: 20000 });
@@ -89,7 +90,7 @@ try {
     { timeout: 15000 },
   );
   await expect(page.locator(".result-panel")).toContainText(
-    "Commande parfaite",
+    "MISSION ACCOMPLIE",
     { timeout: 20000 },
   );
   await fs.mkdir("test-results", { recursive: true });
@@ -101,7 +102,7 @@ try {
     "PASS Chrome : tous les boutons actifs immédiatement, pause/reprise des bots, modification humaine de l’adresse et victoire automatique avant rotation.",
   );
   await page
-    .getByRole("button", { name: "Rejouer · Nouvelle commande ↻" })
+    .getByRole("button", { name: /Manche suivante|Nouvelle partie/ })
     .click();
   await page
     .getByRole("button", { name: "Je suis prêt !", exact: true })
@@ -110,9 +111,9 @@ try {
   await expect(page.locator(".phase-overlay")).toHaveCount(0, {
     timeout: 20000,
   });
-  await expect(page.locator(".role-content h2")).toHaveText("Solo Chef");
+  await expect(page.locator(".role-content h2")).toHaveText(/Solo/);
   await expect(page.locator(".result-panel")).toContainText(
-    "Commande parfaite",
+    "MISSION ACCOMPLIE",
     { timeout: 40000 },
   );
   console.log(
