@@ -150,7 +150,11 @@ function App() {
     };
   }, []);
   function flash(message: string) {
-    setToast(message);
+    setToast((current) =>
+      [...current.split("\n").filter((line) => line && line !== message), message]
+        .slice(-3)
+        .join("\n"),
+    );
     clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(""), 6500);
   }
