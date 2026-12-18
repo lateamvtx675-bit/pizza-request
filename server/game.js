@@ -110,13 +110,17 @@ export class Game {
     if (name.length < 2 || name.length > 18)
       throw Error("Choisis un pseudo de 2 à 18 caractères.");
     if (r.phase !== "lobby") throw Error("La partie a déjà commencé.");
-    if (r.players.length >= 6) throw Error("Ce salon est complet (6 joueurs).");
     if (
       r.players.some(
         (p) => p.name.toLocaleLowerCase("fr") === name.toLocaleLowerCase("fr"),
       )
     )
       throw Error("Ce pseudo est déjà pris dans le salon.");
+    if (r.players.length >= 6) {
+      const bot = r.players.find((p) => p.bot);
+      if (!bot) throw Error("Ce salon est complet (6 joueurs).");
+      this.leave(r, bot);
+    }
     const p = {
       id: randomUUID(),
       token: randomUUID(),
@@ -147,6 +151,95 @@ export class Game {
     r.events.push(text);
     r.events = r.events.slice(-30);
   }
+  addBot(r, host) {
+    if (r.hostId !== host.id || host.bot || r.phase !== "lobby")
+      throw Error("Seul l’hôte peut gérer les bots dans le lobby.");
+    if (r.players.length >= 6) throw Error("Le salon est complet.");
+    let number = 1;
+    while (
+      r.players.some((p) => p.name.toLowerCase() === `pizza bot ${number}`)
+    )
+      number++;
+    const { p } = this.join(
+      r.code,
+      `Pizza Bot ${number}`,
+      `bot:${randomUUID()}`,
+    );
+    p.bot = true;
+    p.ready = true;
+    return p;
+  }
+  shareBrief(r, p) {
+    const role = this.role(r, p);
+    if (!role.knows.length)
+      throw Error("Ton rôle n’a pas de bon à transmettre.");
+    let changed = false;
+    if (role.knows.includes("recette") && !r.teamBrief.ingredients) {
+      r.teamBrief.ingredients = copy(r.target.ingredients);
+      r.teamBrief.quantity = r.target.quantity;
+      changed = true;
+    }
+    if (role.knows.includes("adresse") && r.teamBrief.address === undefined) {
+      r.teamBrief.address = r.target.address;
+      changed = true;
+    }
+    if (changed) this.log(r, `${p.name} a transmis son bon à la brigade.`);
+  }
+  botTurn(r) {
+    if (r.phase !== "playing" || r.players.some((p) => !p.connected)) return;
+    for (const p of r.players) {
+      if (!p.bot || this.now() < p.nextBotAt || r.phase !== "playing") continue;
+      p.nextBotAt = this.now() + 1400;
+      const role = this.role(r, p),
+        brief = r.teamBrief;
+      // Un bot ne lit que son propre bon et les informations transmises à l’équipe.
+      if (role.knows.length) this.action(r, p, "shareBrief");
+      const controls = role.controls;
+      if (r.ad && controls.includes("ad")) {
+        this.action(r, p, "closeAd");
+        continue;
+      }
+      if (controls.includes("ingredients") && brief.ingredients) {
+        const extra = r.cart.ingredients.find(
+          (id) => !brief.ingredients.includes(id),
+        );
+        const missing = brief.ingredients.find(
+          (id) => !r.cart.ingredients.includes(id),
+        );
+        if (extra || missing) {
+          this.action(r, p, "ingredient", extra || missing);
+          continue;
+        }
+      }
+      if (
+        controls.includes("quantity") &&
+        brief.quantity !== undefined &&
+        r.cart.quantity !== brief.quantity
+      ) {
+        this.action(r, p, "quantity", brief.quantity);
+        continue;
+      }
+      if (
+        controls.includes("address") &&
+        brief.address !== undefined &&
+        r.cart.address !== brief.address
+      ) {
+        this.action(r, p, "address", brief.address);
+        continue;
+      }
+      if (
+        controls.includes("submit") &&
+        !r.ad &&
+        this.now() - r.lastSubmit >= 1500 &&
+        this.now() - r.cartChangedAt >= 1800 &&
+        brief.ingredients &&
+        brief.quantity === r.cart.quantity &&
+        brief.address === r.cart.address &&
+        JSON.stringify(brief.ingredients) === JSON.stringify(r.cart.ingredients)
+      )
+        this.action(r, p, "submit");
+    }
+  }
   start(r, p) {
     if (r.hostId !== p.id) throw Error("Seul l’hôte peut lancer.");
     if (r.phase !== "lobby") throw Error("La manche est déjà lancée.");
@@ -174,7 +267,12 @@ export class Game {
     r.phase = "briefing";
     r.phaseLeft = this.briefMs;
     r.rotated = false;
-    r.rotation = 0;
+    r.rotation =
+      r.players.filter((p) => !p.bot).length === 1
+        ? rolesFor(r.players.length).findIndex((role) =>
+            role.controls.includes("ingredients"),
+          )
+        : 0;
     r.promoDone = false;
     r.adDone = false;
     r.ad = false;
@@ -182,6 +280,12 @@ export class Game {
     r.lastSubmit = -Infinity;
     r.events = [];
     r.stats = {};
+    r.teamBrief = {};
+    r.notice = undefined;
+    r.cartChangedAt = this.now();
+    r.players.forEach((p, i) => {
+      p.nextBotAt = this.now() + this.briefMs + this.countMs + 1600 + i * 350;
+    });
     r.cursors = {};
     r.round++;
     r.lastTick = this.now();
@@ -202,6 +306,19 @@ export class Game {
   }
   action(r, p, type, value) {
     r.updated = this.now();
+    if (type === "addBot" || type === "fillBots") {
+      this.addBot(r, p);
+      if (type === "fillBots") while (r.players.length < 3) this.addBot(r, p);
+      return;
+    }
+    if (type === "removeBot") {
+      if (r.hostId !== p.id || p.bot || r.phase !== "lobby")
+        throw Error("Seul l’hôte peut retirer un bot dans le lobby.");
+      const bot = r.players.find((x) => x.id === value && x.bot);
+      if (!bot) throw Error("Bot introuvable.");
+      this.leave(r, bot);
+      return;
+    }
     if (type === "ready") {
       if (r.phase !== "lobby") throw Error("Le lobby est fermé.");
       p.ready = !!value;
@@ -212,12 +329,19 @@ export class Game {
       if (r.hostId !== p.id || r.phase !== "result")
         throw Error("Seul l’hôte peut relancer après le résultat.");
       r.phase = "lobby";
-      r.players.forEach((p) => (p.ready = false));
+      r.players.forEach((p) => (p.ready = !!p.bot));
+      r.teamBrief = {};
+      r.notice = undefined;
       r.cursors = {};
       return;
     }
     if (r.phase !== "playing" || r.players.some((p) => !p.connected))
       throw Error("La partie est en pause.");
+    if (type === "shareBrief") {
+      if (!r.players.some((p) => p.bot))
+        throw Error("Le partage de bon est réservé aux parties avec bots.");
+      return this.shareBrief(r, p);
+    }
     const permission = {
       ingredient: "ingredients",
       quantity: "quantity",
@@ -279,6 +403,7 @@ export class Game {
       return;
     }
     const key = `${p.id}:${type}`;
+    r.cartChangedAt = this.now();
     r.stats[key] = (r.stats[key] || 0) + 1;
     const verb = {
       ingredient: "a modifié la garniture",
@@ -302,14 +427,17 @@ export class Game {
     r.players = r.players.filter((x) => x !== p);
     delete r.cursors[p.id];
     if (r.hostId === p.id)
-      r.hostId = (r.players.find((x) => x.connected) || r.players[0])?.id;
+      r.hostId = (
+        r.players.find((x) => !x.bot && x.connected) ||
+        r.players.find((x) => !x.bot)
+      )?.id;
     if (!["lobby", "result"].includes(r.phase))
       this.finish(
         r,
         false,
         `${p.name} a quitté la brigade. Rejouez avec l’équipe restante.`,
       );
-    if (!r.players.length) this.rooms.delete(r.code);
+    if (!r.players.some((p) => !p.bot)) this.rooms.delete(r.code);
   }
   tick() {
     const now = this.now();
@@ -353,7 +481,7 @@ export class Game {
       }
       if (!r.rotated && r.remaining <= 45000) {
         r.rotated = true;
-        r.rotation = 1;
+        r.rotation = (r.rotation + 1) % r.players.length;
         r.phase = "rotation";
         r.phaseLeft = this.rotateMs;
         r.cursors = {};
@@ -365,6 +493,7 @@ export class Game {
         r.ad = true;
         this.log(r, "Une publicité s’est invitée sur le bureau.");
       }
+      this.botTurn(r);
     }
   }
   view(r, p) {
@@ -373,12 +502,13 @@ export class Game {
       hostId: r.hostId,
       phase: r.phase,
       round: r.round,
-      players: r.players.map(({ id, name, color, connected, ready }) => ({
+      players: r.players.map(({ id, name, color, connected, ready, bot }) => ({
         id,
         name,
         color,
         connected,
         ready,
+        bot: !!bot,
       })),
       selfId: p.id,
       remaining: r.remaining ?? this.roundMs,
@@ -389,6 +519,7 @@ export class Game {
       wrong: r.wrong ?? 0,
       notice: r.notice,
       cursors: r.cursors,
+      teamBrief: r.teamBrief,
     };
     if (!["lobby", "result"].includes(r.phase)) {
       v.owners = Object.fromEntries(
