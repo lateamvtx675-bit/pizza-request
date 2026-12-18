@@ -63,6 +63,7 @@ export class Game {
     countMs = 3000,
     rotateMs = 6000,
     disconnectMs = 60000,
+    random = randomInt,
   } = {}) {
     Object.assign(this, {
       now,
@@ -71,6 +72,7 @@ export class Game {
       countMs,
       rotateMs,
       disconnectMs,
+      random,
     });
     this.rooms = new Map();
   }
@@ -150,6 +152,11 @@ export class Game {
   log(r, text) {
     r.events.push(text);
     r.events = r.events.slice(-30);
+    if (r.players.some((p) => p.bot && text.startsWith(`${p.name} `))) {
+      r.botActivity ??= [];
+      r.botActivity.push(text);
+      r.botActivity = r.botActivity.slice(-4);
+    }
   }
   addBot(r, host) {
     if (r.hostId !== host.id || host.bot || r.phase !== "lobby")
@@ -186,7 +193,12 @@ export class Game {
     if (changed) this.log(r, `${p.name} a transmis son bon à la brigade.`);
   }
   botTurn(r) {
-    if (r.phase !== "playing" || r.players.some((p) => !p.connected)) return;
+    if (
+      r.phase !== "playing" ||
+      r.botsPaused ||
+      r.players.some((p) => !p.connected)
+    )
+      return;
     for (const p of r.players) {
       if (!p.bot || this.now() < p.nextBotAt || r.phase !== "playing") continue;
       p.nextBotAt = this.now() + 1400;
@@ -267,12 +279,15 @@ export class Game {
     r.phase = "briefing";
     r.phaseLeft = this.briefMs;
     r.rotated = false;
-    r.rotation =
-      r.players.filter((p) => !p.bot).length === 1
-        ? rolesFor(r.players.length).findIndex((role) =>
-            role.controls.includes("ingredients"),
-          )
-        : 0;
+    r.solo = r.players.filter((p) => !p.bot).length === 1;
+    r.rotation = 0;
+    r.roleOrder = r.players.map((p) => p.id);
+    for (let i = r.roleOrder.length - 1; i > 0; i--) {
+      const j = this.random(i + 1);
+      [r.roleOrder[i], r.roleOrder[j]] = [r.roleOrder[j], r.roleOrder[i]];
+    }
+    r.botsPaused = false;
+    r.botActivity = [];
     r.promoDone = false;
     r.adDone = false;
     r.ad = false;
@@ -292,8 +307,28 @@ export class Game {
     this.log(r, "La brigade prend son service.");
   }
   role(r, p) {
+    if (r.solo) {
+      if (!p.bot)
+        return {
+          name: "Solo Chef",
+          controls: ["ingredients", "quantity", "address", "submit", "ad"],
+          knows: [],
+        };
+      const bots = r.roleOrder
+        .map((id) => r.players.find((p) => p.id === id))
+        .filter((p) => p.bot);
+      const roles = rolesFor(bots.length + 1).slice(1);
+      const role = roles[bots.indexOf(p)];
+      if (role.controls.includes("ingredients")) role.knows.push("recette");
+      if (
+        role.controls.includes("address") &&
+        !roles.some((role) => role.knows.includes("adresse"))
+      )
+        role.knows.push("adresse");
+      return role;
+    }
     return rolesFor(r.players.length)[
-      (r.players.indexOf(p) + r.rotation) % r.players.length
+      (r.roleOrder.indexOf(p.id) + r.rotation) % r.players.length
     ];
   }
   finish(r, win, reason) {
@@ -337,6 +372,16 @@ export class Game {
     }
     if (r.phase !== "playing" || r.players.some((p) => !p.connected))
       throw Error("La partie est en pause.");
+    if (type === "toggleBots") {
+      if (!r.solo || p.bot || p.id !== r.hostId)
+        throw Error("Cette commande est réservée au joueur solo.");
+      r.botsPaused = !r.botsPaused;
+      this.log(
+        r,
+        `${p.name} a ${r.botsPaused ? "mis les bots en pause" : "relancé les bots"}.`,
+      );
+      return;
+    }
     if (type === "shareBrief") {
       if (!r.players.some((p) => p.bot))
         throw Error("Le partage de bon est réservé aux parties avec bots.");
@@ -479,7 +524,7 @@ export class Game {
         };
         this.log(r, "La promotion a ajouté une pizza au panier.");
       }
-      if (!r.rotated && r.remaining <= 45000) {
+      if (!r.solo && !r.rotated && r.remaining <= 45000) {
         r.rotated = true;
         r.rotation = (r.rotation + 1) % r.players.length;
         r.phase = "rotation";
@@ -520,6 +565,9 @@ export class Game {
       notice: r.notice,
       cursors: r.cursors,
       teamBrief: r.teamBrief,
+      solo: !!r.solo,
+      botsPaused: !!r.botsPaused,
+      botActivity: r.botActivity || [],
     };
     if (!["lobby", "result"].includes(r.phase)) {
       v.owners = Object.fromEntries(
