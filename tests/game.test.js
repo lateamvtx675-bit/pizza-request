@@ -5,6 +5,7 @@ function setup(n = 3) {
   let now = 1000;
   const g = new Game({ now: () => now });
   const { r, p } = g.create("Joueur 1", "s1");
+  g.action(r,p,'setDifficulty','chill');
   for (let i = 2; i <= n; i++) g.join(r.code, `Joueur ${i}`, `s${i}`);
   r.players.forEach((p) => g.action(r, p, "ready", true));
   g.start(r, p);
@@ -18,7 +19,7 @@ function setup(n = 3) {
   return { g, r, p, advance };
 }
 test("répartition 3 à 6 : chaque commande a exactement un responsable, informations complètes", () => {
-  for (let n = 3; n <= 6; n++) {
+  for (let n = 2; n <= 6; n++) {
     const roles = rolesFor(n);
     assert.equal(roles.length, n);
     for (const key of ["ingredients", "quantity", "address", "submit", "ad"])
@@ -161,7 +162,7 @@ test("codes, pseudonymes, bornes du lobby et nettoyage", () => {
   assert.throws(() => g.join("FAUX", "Bob", "b"), /introuvable/);
   const { r, p } = g.create("Bob", "a");
   assert.throws(() => g.join(r.code, "bob", "b"), /déjà pris/);
-  assert.throws(() => g.start(r, p), /3 à 6/);
+  assert.throws(() => g.start(r, p), /2 à 6/);
   for (let n = 2; n <= 6; n++) g.join(r.code, `Nom ${n}`, `s${n}`);
   assert.throws(() => g.join(r.code, "Sept", "s7"), /complet/);
   now = 31 * 60 * 1000;
