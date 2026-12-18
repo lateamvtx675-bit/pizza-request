@@ -1,4 +1,5 @@
 import { randomInt, randomUUID } from "node:crypto";
+import { MISSIONS, DEFAULT_MISSION } from "../shared/missions.js";
 
 export const INGREDIENTS = [
   { id: "mozza", name: "Mozzarella", icon: "🧀" },
@@ -27,6 +28,11 @@ export const COLORS = [
 const copy = (x) => structuredClone(x);
 export function rolesFor(n) {
   const role = (name, controls, knows) => ({ name, controls, knows });
+  if (n === 2)
+    return [
+      role("Order Whisperer", ["address", "submit", "ad"], ["recette"]),
+      role("Kitchen Boss", ["ingredients", "quantity"], ["adresse"]),
+    ];
   if (n === 3)
     return [
       role("Order Whisperer", [], ["recette", "adresse"]),
@@ -56,6 +62,18 @@ export function rolesFor(n) {
       ];
 }
 export class Game {
+  settings(r) {
+    const stage = r.phase === "lobby" ? r.round : Math.max(0, r.round - 1);
+    const base =
+      r.difficulty === "rush" ? Math.min(this.roundMs, 60000) : this.roundMs;
+    return {
+      duration: Math.max(
+        1000,
+        Math.round((base - (20000 * stage) / (r.roundLimit - 1)) / 1000) * 1000,
+      ),
+      penalty: (r.difficulty === "rush" ? 8000 : 5000) + stage * 1000,
+    };
+  }
   constructor({
     now = () => Date.now(),
     roundMs = 90000,
@@ -94,6 +112,12 @@ export class Game {
       events: [],
       cursors: {},
       round: 0,
+      mission: "pizza",
+      difficulty: "rush",
+      roundLimit: 3,
+      missionRotation: true,
+      score: { wins: 0, losses: 0 },
+      history: [],
     };
     this.rooms.set(code, r);
     try {
@@ -201,7 +225,10 @@ export class Game {
       return;
     for (const p of r.players) {
       if (!p.bot || this.now() < p.nextBotAt || r.phase !== "playing") continue;
-      p.nextBotAt = this.now() + 1400;
+      p.nextBotAt =
+        this.now() +
+        (r.difficulty === "rush" ? 2400 : 1400) +
+        Math.max(0, r.round - 1) * 350;
       const role = this.role(r, p),
         brief = r.teamBrief;
       // Un bot ne lit que son propre bon et les informations transmises à l’équipe.
@@ -211,7 +238,11 @@ export class Game {
         this.action(r, p, "closeAd");
         continue;
       }
-      if (controls.includes("ingredients") && brief.ingredients) {
+      if (
+        controls.includes("ingredients") &&
+        brief.ingredients &&
+        !(r.solo && r.difficulty === "rush")
+      ) {
         const extra = r.cart.ingredients.find(
           (id) => !brief.ingredients.includes(id),
         );
@@ -241,6 +272,7 @@ export class Game {
       }
       if (
         controls.includes("submit") &&
+        !(r.solo && r.difficulty === "rush") &&
         !r.ad &&
         this.now() - r.lastSubmit >= 1500 &&
         this.now() - r.cartChangedAt >= 1800 &&
@@ -255,9 +287,10 @@ export class Game {
   start(r, p) {
     if (r.hostId !== p.id) throw Error("Seul l’hôte peut lancer.");
     if (r.phase !== "lobby") throw Error("La manche est déjà lancée.");
-    if (r.players.length < 3 || r.players.some((p) => !p.connected || !p.ready))
-      throw Error("Il faut 3 à 6 joueurs connectés et tous prêts.");
-    const pool = [...INGREDIENTS];
+    if (r.players.length < 2 || r.players.some((p) => !p.connected || !p.ready))
+      throw Error("Il faut 2 à 6 participants connectés et tous prêts.");
+    const mission = MISSIONS[r.mission] || DEFAULT_MISSION;
+    const pool = [...mission.items];
     for (let i = pool.length - 1; i > 0; i--) {
       const j = randomInt(i + 1);
       [pool[i], pool[j]] = [pool[j], pool[i]];
@@ -265,17 +298,48 @@ export class Game {
     const previous = r.target;
     r.target = {
       ingredients: pool
-        .slice(0, randomInt(2, 5))
+        .slice(
+          0,
+          randomInt(
+            Math.min(4, (r.difficulty === "rush" ? 3 : 2) + r.round),
+            5,
+          ),
+        )
         .map((i) => i.id)
         .sort(),
       quantity: randomInt(1, 4),
-      address: randomInt(ADDRESSES.length),
+      address: randomInt(mission.addresses.length),
     };
+    if (r.mission === "movie")
+      r.target.ingredients = [
+        pool.find((i) => i.kind === "film").id,
+        ...pool
+          .filter((i) => i.kind === "snack")
+          .slice(0, r.round > 0 ? 2 : randomInt(1, 3))
+          .map((i) => i.id),
+      ].sort();
+    if (r.mission === "parcel")
+      r.target.ingredients = [
+        pool.find((i) => i.kind === "object").id,
+        pool.find((i) => i.kind === "box").id,
+        ...pool
+          .filter((i) => i.kind === "protection")
+          .slice(
+            0,
+            r.round >= 2
+              ? 2
+              : r.difficulty === "rush" || r.round > 0
+                ? 1
+                : randomInt(0, 2),
+          )
+          .map((i) => i.id),
+      ].sort();
     if (previous && JSON.stringify(previous) === JSON.stringify(r.target))
       r.target.quantity = (r.target.quantity % 3) + 1;
     r.cart = { ingredients: [], quantity: 1, address: null };
     r.lastSubmitted = null;
-    r.remaining = this.roundMs;
+    Object.assign(r, this.settings(r));
+    r.remaining = r.duration;
     r.phase = "briefing";
     r.phaseLeft = this.briefMs;
     r.rotated = false;
@@ -310,7 +374,7 @@ export class Game {
     if (r.solo) {
       if (!p.bot)
         return {
-          name: "Solo Chef",
+          name: (MISSIONS[r.mission] || DEFAULT_MISSION).soloRole,
           controls: ["ingredients", "quantity", "address", "submit", "ad"],
           knows: [],
         };
@@ -318,32 +382,86 @@ export class Game {
         .map((id) => r.players.find((p) => p.id === id))
         .filter((p) => p.bot);
       const roles = rolesFor(bots.length + 1).slice(1);
-      const role = roles[bots.indexOf(p)];
+      const role =
+        bots.length === 1
+          ? {
+              name: "Buddy Bot",
+              controls: ["ingredients", "quantity", "address", "submit", "ad"],
+              knows: ["recette", "adresse"],
+            }
+          : roles[bots.indexOf(p)];
       if (role.controls.includes("ingredients")) role.knows.push("recette");
       if (
         role.controls.includes("address") &&
         !roles.some((role) => role.knows.includes("adresse"))
       )
         role.knows.push("adresse");
-      return role;
+      return {
+        ...role,
+        name:
+          (MISSIONS[r.mission] || DEFAULT_MISSION).roleNames[role.name] ||
+          role.name,
+      };
     }
-    return rolesFor(r.players.length)[
+    const role = rolesFor(r.players.length)[
       (r.roleOrder.indexOf(p.id) + r.rotation) % r.players.length
     ];
+    return {
+      ...role,
+      name:
+        (MISSIONS[r.mission] || DEFAULT_MISSION).roleNames[role.name] ||
+        role.name,
+    };
   }
   finish(r, win, reason) {
+    if (r.phase === "result") return;
     r.phase = "result";
     r.win = win;
     r.reason = reason;
     r.ad = false;
     r.prepared = copy(r.cart);
-    this.log(r, win ? "La commande est acceptée. À table !" : reason);
+    r.score[win ? "wins" : "losses"]++;
+    r.history.push({
+      round: r.round,
+      mission: r.mission,
+      win,
+      remaining: r.remaining,
+      wrong: r.wrong,
+    });
+    this.log(r, win ? (MISSIONS[r.mission] || DEFAULT_MISSION).win : reason);
   }
   action(r, p, type, value) {
     r.updated = this.now();
+    if (
+      [
+        "setDifficulty",
+        "setMission",
+        "setRounds",
+        "setMissionRotation",
+      ].includes(type)
+    ) {
+      if (p.id !== r.hostId || p.bot || r.phase !== "lobby")
+        throw Error("Seul l’hôte peut choisir dans le lobby.");
+      if (type === "setDifficulty") {
+        if (!["rush", "chill"].includes(value)) throw Error("Niveau inconnu.");
+        r.difficulty = value;
+      } else if (type === "setMission") {
+        if (!Object.hasOwn(MISSIONS, value)) throw Error("Mission inconnue.");
+        r.mission = value;
+      } else if (type === "setRounds") {
+        if (r.round !== 0 || ![3, 5].includes(value))
+          throw Error("Choisis 3 ou 5 manches avant la série.");
+        r.roundLimit = value;
+      } else {
+        if (typeof value !== "boolean") throw Error("Choix invalide.");
+        r.missionRotation = value;
+      }
+      r.players.forEach((p) => (p.ready = !!p.bot));
+      return;
+    }
     if (type === "addBot" || type === "fillBots") {
       this.addBot(r, p);
-      if (type === "fillBots") while (r.players.length < 3) this.addBot(r, p);
+      if (type === "fillBots") while (r.players.length < 2) this.addBot(r, p);
       return;
     }
     if (type === "removeBot") {
@@ -364,6 +482,14 @@ export class Game {
       if (r.hostId !== p.id || r.phase !== "result")
         throw Error("Seul l’hôte peut relancer après le résultat.");
       r.phase = "lobby";
+      if (r.round >= r.roundLimit) {
+        r.round = 0;
+        r.score = { wins: 0, losses: 0 };
+        r.history = [];
+      } else if (r.missionRotation) {
+        const ids = Object.keys(MISSIONS);
+        r.mission = ids[(ids.indexOf(r.mission) + 1) % ids.length];
+      }
       r.players.forEach((p) => (p.ready = !!p.bot));
       r.teamBrief = {};
       r.notice = undefined;
@@ -397,7 +523,11 @@ export class Game {
     if (!permission || !this.role(r, p).controls.includes(permission))
       throw Error("Ton rôle ne contrôle pas cette action.");
     if (type === "ingredient") {
-      if (!INGREDIENTS.some((i) => i.id === value))
+      if (
+        !(MISSIONS[r.mission] || DEFAULT_MISSION).items.some(
+          (i) => i.id === value,
+        )
+      )
         throw Error("Ingrédient inconnu.");
       const a = r.cart.ingredients;
       const i = a.indexOf(value);
@@ -411,7 +541,10 @@ export class Game {
       r.cart.quantity = value;
     }
     if (type === "address") {
-      if (!Number.isInteger(value) || !ADDRESSES[value])
+      if (
+        !Number.isInteger(value) ||
+        !(MISSIONS[r.mission] || DEFAULT_MISSION).addresses[value]
+      )
         throw Error("Adresse invalide.");
       if (r.cart.address === value) return;
       r.cart.address = value;
@@ -433,11 +566,15 @@ export class Game {
         r.target.address === r.cart.address &&
         JSON.stringify(r.target.ingredients) ===
           JSON.stringify(r.cart.ingredients);
-      if (ok) this.finish(r, true, "Commande parfaite !");
+      if (ok)
+        this.finish(r, true, (MISSIONS[r.mission] || DEFAULT_MISSION).win);
       else {
         r.wrong++;
-        r.remaining = Math.max(0, r.remaining - 5000);
-        this.log(r, `${p.name} a envoyé une commande refusée (−5 s).`);
+        r.remaining = Math.max(0, r.remaining - r.penalty);
+        this.log(
+          r,
+          `${p.name} a envoyé une commande refusée (−${r.penalty / 1000} s).`,
+        );
         r.notice = {
           id: randomUUID(),
           text: "Commande refusée : vérifiez votre bon !",
@@ -513,18 +650,18 @@ export class Game {
         this.finish(r, false, "Le temps est écoulé.");
         continue;
       }
-      const elapsed = this.roundMs - r.remaining;
-      if (!r.promoDone && elapsed >= 18000) {
+      const elapsed = r.duration - r.remaining;
+      if (!r.promoDone && elapsed >= r.duration * 0.2) {
         r.promoDone = true;
         r.cart.quantity = Math.min(4, r.cart.quantity + 1);
         r.notice = {
           id: randomUUID(),
-          text: "Promo surprise : une pizza ajoutée au panier ! Vérifiez la quantité.",
+          text: `Promo surprise : vérifiez la quantité de ${(MISSIONS[r.mission] || DEFAULT_MISSION).plural} dans le panier !`,
           kind: "promo",
         };
-        this.log(r, "La promotion a ajouté une pizza au panier.");
+        this.log(r, `La promotion a modifié la quantité du panier.`);
       }
-      if (!r.solo && !r.rotated && r.remaining <= 45000) {
+      if (!r.solo && !r.rotated && r.remaining <= r.duration / 2) {
         r.rotated = true;
         r.rotation = (r.rotation + 1) % r.players.length;
         r.phase = "rotation";
@@ -533,7 +670,7 @@ export class Game {
         this.log(r, "Les rôles ont tourné. Le panier est conservé.");
         continue;
       }
-      if (!r.adDone && elapsed >= 60000) {
+      if (!r.adDone && elapsed >= (r.duration * 2) / 3) {
         r.adDone = true;
         r.ad = true;
         this.log(r, "Une publicité s’est invitée sur le bureau.");
@@ -547,6 +684,10 @@ export class Game {
       hostId: r.hostId,
       phase: r.phase,
       round: r.round,
+      roundLimit: r.roundLimit,
+      score: r.score,
+      history: r.history,
+      missionRotation: r.missionRotation,
       players: r.players.map(({ id, name, color, connected, ready, bot }) => ({
         id,
         name,
@@ -556,7 +697,15 @@ export class Game {
         bot: !!bot,
       })),
       selfId: p.id,
-      remaining: r.remaining ?? this.roundMs,
+      remaining:
+        r.remaining ??
+        (r.difficulty === "rush"
+          ? Math.min(this.roundMs, 60000)
+          : this.roundMs),
+      duration: r.phase === "lobby" ? this.settings(r).duration : r.duration,
+      mission: r.mission,
+      difficulty: r.difficulty,
+      penalty: r.phase === "lobby" ? this.settings(r).penalty : r.penalty,
       phaseLeft: r.phaseLeft ?? 0,
       paused: r.players.filter((p) => !p.connected).map((p) => p.name),
       cart: r.cart,
