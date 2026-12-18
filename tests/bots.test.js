@@ -5,6 +5,7 @@ function setup(humans = 1, bots = 3 - humans) {
   let now = 1000;
   const g = new Game({ now: () => now });
   const { r, p } = g.create("Human 1", "h1");
+  g.action(r,p,'setDifficulty','chill');
   for (let i = 2; i <= humans; i++) g.join(r.code, `Human ${i}`, `h${i}`);
   for (let i = 0; i < bots; i++) g.action(r, p, "addBot");
   const advance = (ms) => {
