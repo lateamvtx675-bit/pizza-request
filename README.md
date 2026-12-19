@@ -18,7 +18,7 @@ Les rôles sont tirés au sort à chaque manche, hôte compris. À deux humains,
 
 **Chill**, pour s’entraîner : 90 → 80 → 70 secondes sur 3 manches ; 90, 85, 80, 75, 70 sur 5. Pénalité initiale de 5 secondes, puis une seconde supplémentaire par manche.
 
-Chaque manche comporte au plus deux perturbations serveur : une promotion à 20 % du temps consommé modifie la quantité, puis une publicité aux deux tiers du chrono masque le site. Le responsable validation peut la fermer. Les pénalités peuvent avancer ces seuils et la rotation. Le panier reste réparable.
+Chaque manche comporte au plus deux perturbations serveur : à 20 % du temps consommé, Cart Goblin sabote un champ du panier en Rush (la promotion modifie la quantité en Chill), puis une publicité aux deux tiers du chrono masque le site. Le responsable validation peut la fermer. Les pénalités peuvent avancer ces seuils et la rotation. Le panier reste réparable.
 
 ## Bots et jeu solo
 
@@ -33,9 +33,26 @@ Le panneau « Le bon de la brigade » affiche les informations communiquées et 
 
 Les bots suivent un algorithme local au serveur : aucune clé API ni service payant. L’hôte est toujours un humain.
 
+## Le faux virus et la gestion du salon
+
+En Rush, **Cart Goblin** remplace la promotion. Une seule attaque par manche touche au hasard un article, la quantité ou la destination. Une bannière annonce exactement ce qui a changé et le champ reste souligné pendant dix secondes de jeu. Le bon attendu ne change jamais : les responsables peuvent réparer avec leurs boutons habituels. Le sabotage et son annonce sont synchronisés par le serveur. Il s’agit uniquement d’un événement fictif dans le jeu.
+
+L’hôte dispose d’un bouton **Exclure** pour chaque autre humain dans le lobby et d’une croix dans les badges de la brigade pendant la manche. Une confirmation explique l’effet. La personne exclue retourne à l’accueil, son ancien jeton et ses permissions sont invalidés ; elle peut créer ou rejoindre un autre salon. En cours de manche, celle-ci se termine pour éviter un rôle orphelin. Les bots se retirent séparément dans le lobby.
+
+## Le bureau vivant
+
+Le bon demandé est affiché en grand dans le panneau latéral : quantité, articles séparés et destination. Il reste à côté du site pendant le défilement. Sur téléphone, le bouton fixe « Mon bon & mon rôle » ouvre un panneau ; le bouton « Fermer mon bon » revient au jeu. Les informations affichées viennent uniquement du bon privé du rôle et des informations déjà transmises à la brigade. Aucun corrigé ni indicateur de conformité n’est dévoilé en cours de jeu.
+
+- **High Five** : après 10 secondes consommées, chaque participant doit cliquer dans une fenêtre de 5 secondes. Tout le monde ensemble rapporte **+5 secondes**, une seule fois par manche. Les bots répondent après la main d’un humain ; ils ne déclenchent jamais le bonus. Un essai raté ne retire pas de temps et impose 5 secondes avant une nouvelle tentative. Les pauses de déconnexion et de rotation suspendent aussi cette fenêtre. Les bots mis en pause ne participent pas.
+- **Réactions rapides** : « C’est prêt ! », « Attendez ! », « Au secours ! » et « Oups… », affichées pendant 4 secondes avec le vrai pseudo. Délai de 1,8 seconde entre deux réactions d’une même personne. Aucun chat vocal ni texte libre.
+- **Activité en direct** : le bureau indique l’auteur et l’article réellement ajouté ou retiré, les changements de quantité et de destination, et la fermeture de publicité.
+- **Étoiles** : une victoire sans erreur avec au moins un tiers du chrono restant vaut 3 étoiles ; une autre victoire avec une erreur maximum vaut 2 étoiles ; les autres victoires valent 1 étoile. Une défaite n’en rapporte aucune. Le serveur calcule le résultat. Des confettis et des sons ponctuent les réussites ; les animations respectent le réglage de mouvements réduits.
+
 ## Musique et SFX
 
 Bande-son originale générée par Web Audio : boucle chill de piano électrique, basse et batterie à 78 BPM. Effets distincts pour les clics, le panier, le compte à rebours, la rotation, les erreurs, les promotions, les pubs, les dernières secondes, les victoires et les défaites.
+
+Une proposition **Pizza Request — Doodle Groove** a aussi été générée dans Suno, avec une ambiance de party game ludique et sans effet lo-fi : [version 1](https://suno.com/song/bb7ddf76-7141-408c-a2f5-91687a89c14b), [version 2](https://suno.com/song/8d55c405-bc7f-4bac-86ab-f9035375d015). Suno affiche « Out of Downloads » sur le compte lors de l’export : ces pistes ne sont pas encore incluses dans le jeu. La boucle Web Audio reste active en attendant un MP3 exportable.
 
 Les boutons **♪** (SFX) et **♫** (musique) sont indépendants et mémorisés dans le navigateur. Le son démarre après un clic ou une touche, conformément à l’autoplay du navigateur. La musique se suspend dans un onglet masqué. Aucun changement du volume système. Pas de morceau ni d’échantillon tiers utilisé.
 
@@ -107,7 +124,10 @@ Pour tester la version compilée, lancer `npm run build`, puis un serveur sur le
 ```sh
 node tests/bots-browser.mjs
 node tests/missions-browser.mjs
+node tests/party-browser.mjs
 ```
+
+Le scénario party utilise trois sessions Chrome indépendantes (dont un téléphone) pour vérifier le bon latéral, les secrets, les réactions et le bonus synchronisés, la rotation, les étoiles et un humain avec un bot. Il vise le port 3000 par défaut ; définir TEST_URL pour le port 3002 ou Render.
 
 Le premier vérifie le mode Chill. Le second joue une série Rush complète au format téléphone : Pizza gagnée manuellement après une erreur, Movie perdue sans action humaine, Parcel gagnée, score final réel de 2/3, réglage 5 manches et commandes audio indépendantes. Les préférences sonores, l’absence d’erreur JavaScript et de débordement horizontal sont aussi contrôlées. `TEST_URL` permet de viser une autre URL, y compris Render. Rapports et captures : `test-results/`.
 
