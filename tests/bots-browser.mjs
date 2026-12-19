@@ -66,9 +66,13 @@ try {
     .getByRole("button", { name: "Je suis prêt !", exact: true })
     .click();
   await page.getByRole("button", { name: "Lancer la mission →" }).click();
+  await expect(page.locator(".phase-overlay")).toBeVisible();
   await expect(page.locator(".phase-overlay")).toHaveCount(0, {
     timeout: 20000,
   });
+  await page
+    .getByRole("button", { name: "✉ Mon bon & mon rôle", exact: true })
+    .click();
   await expect(page.locator(".role-content h2")).toHaveText(/Solo/);
   await expect(
     page.getByRole("button", { name: "Mettre les bots en pause" }),
@@ -81,10 +85,19 @@ try {
   await expect(
     page.getByRole("button", { name: "Relancer les bots" }),
   ).toBeEnabled();
+  await page
+    .getByRole("button", { name: "Fermer mon bon", exact: true })
+    .click();
   await page.locator("#address").selectOption("0");
   await page.waitForTimeout(1700);
   await expect(page.locator("#address")).toHaveValue("0");
+  await page
+    .getByRole("button", { name: "✉ Mon bon & mon rôle", exact: true })
+    .click();
   await page.getByRole("button", { name: "Relancer les bots" }).click();
+  await page
+    .getByRole("button", { name: "Fermer mon bon", exact: true })
+    .click();
   await expect(page.locator(".bot-radio")).toContainText(
     "a modifié la garniture",
     { timeout: 15000 },
@@ -108,6 +121,7 @@ try {
     .getByRole("button", { name: "Je suis prêt !", exact: true })
     .click();
   await page.getByRole("button", { name: "Lancer la mission →" }).click();
+  await expect(page.locator(".phase-overlay")).toBeVisible();
   await expect(page.locator(".phase-overlay")).toHaveCount(0, {
     timeout: 20000,
   });

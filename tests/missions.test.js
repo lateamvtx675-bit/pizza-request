@@ -80,9 +80,11 @@ test("chaque mission génère une cible réalisable avec ses propres articles, s
 test("Rush : les bots aident, mais sans sélection humaine la manche se perd", () => {
   const { g, r, p, start, advance } = room();
   start();
-  for (let i = 0; i < 59; i++) advance(1000);
-  assert.equal(r.phase, "playing");
+  for (let i = 0; i < 10; i++) advance(1000);
   assert.deepEqual(r.cart.ingredients, []);
+  for (let i = 10; i < 59; i++) advance(1000);
+  assert.equal(r.phase, "playing");
+  assert.notDeepEqual(r.cart.ingredients, r.target.ingredients);
   assert.equal(r.lastSubmitted, null);
   advance(1000);
   assert.equal(r.phase, "result");

@@ -37,17 +37,24 @@ async function start() {
     .getByRole("button", { name: "Je suis prêt !", exact: true })
     .click();
   await page.getByRole("button", { name: "Lancer la mission →" }).click();
-  await expect(
-    page.getByRole("button", { name: "Mettre les bots en pause" }),
-  ).toBeEnabled({ timeout: 20000 });
+  await expect(page.locator(".phase-overlay")).toBeVisible();
+  await expect(page.locator(".phase-overlay")).toHaveCount(0, {
+    timeout: 20000,
+  });
 }
 async function complete(id) {
   const m = MISSIONS[id];
+  await page
+    .getByRole("button", { name: "✉ Mon bon & mon rôle", exact: true })
+    .click();
   await expect(page.locator(".bot-radio")).not.toContainText(
     "Recette : en attente",
     { timeout: 15000 },
   );
   const text = await page.locator(".bot-radio").innerText();
+  await page
+    .getByRole("button", { name: "Fermer mon bon", exact: true })
+    .click();
   const selected = await page
     .locator(".ingredient[aria-pressed=true]")
     .allTextContents();
