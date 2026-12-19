@@ -50,11 +50,11 @@ Le bon demandé est affiché en grand dans le panneau latéral : quantité, arti
 
 ## Musique et SFX
 
-Bande-son originale générée par Web Audio : boucle chill de piano électrique, basse et batterie à 78 BPM. Effets distincts pour les clics, le panier, le compte à rebours, la rotation, les erreurs, les promotions, les pubs, les dernières secondes, les victoires et les défaites.
+Musique de fond : **Pizza Request — Doodle Groove**, créée avec Suno et fournie en MP3 par le propriétaire du projet. Le fichier `src/doodle-groove.mp3` est inclus dans la compilation et servi par le même site : aucun compte Suno ni lecteur externe pour les joueurs. Lecture en boucle à volume doux après une interaction ; pause quand la musique est coupée ou l’onglet masqué, puis reprise à la même position.
 
-Une proposition **Pizza Request — Doodle Groove** a aussi été générée dans Suno, avec une ambiance de party game ludique et sans effet lo-fi : [version 1](https://suno.com/song/bb7ddf76-7141-408c-a2f5-91687a89c14b), [version 2](https://suno.com/song/8d55c405-bc7f-4bac-86ab-f9035375d015). Suno affiche « Out of Downloads » sur le compte lors de l’export : ces pistes ne sont pas encore incluses dans le jeu. La boucle Web Audio reste active en attendant un MP3 exportable.
+Les effets de clic, panier, compte à rebours, rotation, virus, High Five, erreurs, promotions, pubs, victoire et défaite sont synthétisés avec Web Audio et restent indépendants de la musique.
 
-Les boutons **♪** (SFX) et **♫** (musique) sont indépendants et mémorisés dans le navigateur. Le son démarre après un clic ou une touche, conformément à l’autoplay du navigateur. La musique se suspend dans un onglet masqué. Aucun changement du volume système. Pas de morceau ni d’échantillon tiers utilisé.
+Les boutons **♪** (SFX) et **♫** (musique) sont indépendants et mémorisés dans le navigateur. Le son démarre après un clic ou une touche, conformément à l’autoplay du navigateur. La musique se suspend dans un onglet masqué. Aucun changement du volume système. Le MP3 fourni remplace l’ancienne boucle synthétisée.
 
 ## Démarrer en local
 
@@ -125,7 +125,10 @@ Pour tester la version compilée, lancer `npm run build`, puis un serveur sur le
 node tests/bots-browser.mjs
 node tests/missions-browser.mjs
 node tests/party-browser.mjs
+node tests/audio-browser.mjs
 ```
+
+Le scénario audio vérifie le MP3 réellement servi (empreinte identique), son décodage, le signal audio, la boucle, les boutons muets séparés, la pause de visibilité et les préférences persistantes dans Chrome sur ordinateur et téléphone.
 
 Le scénario party utilise trois sessions Chrome indépendantes (dont un téléphone) pour vérifier le bon latéral, les secrets, les réactions et le bonus synchronisés, la rotation, les étoiles et un humain avec un bot. Il vise le port 3000 par défaut ; définir TEST_URL pour le port 3002 ou Render.
 
