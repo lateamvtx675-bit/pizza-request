@@ -4,6 +4,12 @@ import { socket } from "./socket";
 import "./style.css";
 import { MISSIONS, DEFAULT_MISSION } from "../shared/missions.js";
 import { gameAudio, type SoundName } from "./audio";
+import {
+  RhythmLock,
+  BossBattle,
+  type VirusState,
+  type BossState,
+} from "./cyber";
 
 type Player = {
   id: string;
@@ -71,6 +77,14 @@ type State = {
   };
   stars?: number;
   sabotage?: { id: string; field: string; detail: string; left: number };
+  virus?: VirusState | null;
+  virusSummary?: {
+    success: boolean;
+    hits: number;
+    needed: number;
+    misses: number;
+  };
+  boss?: BossState | null;
   mission?: string;
   difficulty?: "rush" | "chill";
   duration?: number;
@@ -249,8 +263,12 @@ function App() {
         sound("rotation");
       }
       if (s.phase !== prev?.phase) setMobileTicketOpen(false);
+      if (s.virus?.id !== prev?.virus?.id) setMobileTicketOpen(false);
       if (s.phase === "result" && prev?.phase !== "result")
         sound(s.win ? "win" : "lose");
+      if (s.phase === "boss-result" && prev?.phase !== "boss-result")
+        sound(s.boss?.win ? "win" : "lose");
+      if (s.phase === "boss" && prev?.phase !== "boss") sound("start");
       if (
         s.phase === "countdown" &&
         (prev?.phase !== "countdown" ||
@@ -383,6 +401,7 @@ function App() {
   const can = (c: string) =>
     !!state?.role?.controls.includes(c) &&
     state.phase === "playing" &&
+    !state.virus &&
     state.paused.length === 0 &&
     connected;
   const owner = (c: string) =>
@@ -406,6 +425,7 @@ function App() {
       <span>Aucune commande envoyée</span>
     );
   const phase = state?.phase;
+  const inBoss = !!phase?.startsWith("boss");
   const brief = { ...state?.teamBrief, ...state?.role?.private };
   const ticket = (
     <div className="request-ticket" aria-label="Bon demandé">
@@ -649,18 +669,22 @@ function App() {
           <div className="room-heading">
             <div>
               <span className="eyebrow">
-                {phase === "lobby"
-                  ? "LE CALME AVANT LA COMMANDE"
-                  : `MANCHE ${state.round}/${state.roundLimit} · ${theme.title.toUpperCase()}`}
+                {inBoss
+                  ? "FINAL BOSS · BLACKOUT CREW"
+                  : phase === "lobby"
+                    ? "LE CALME AVANT LA COMMANDE"
+                    : `MANCHE ${state.round}/${state.roundLimit} · ${theme.title.toUpperCase()}`}
               </span>
               <h1>
-                {phase === "lobby"
-                  ? "La brigade se rassemble."
-                  : phase === "result"
-                    ? state.win
-                      ? "Bien joué, les artistes !"
-                      : "On retente le coup ?"
-                    : "Ça va bien se passer."}
+                {inBoss
+                  ? "La brigade contre-attaque."
+                  : phase === "lobby"
+                    ? "La brigade se rassemble."
+                    : phase === "result"
+                      ? state.win
+                        ? "Bien joué, les artistes !"
+                        : "On retente le coup ?"
+                      : "Ça va bien se passer."}
                 <span className="heading-star">✳</span>
               </h1>
             </div>
@@ -996,13 +1020,12 @@ function App() {
               {state.round === (state.roundLimit ?? 3) && (
                 <div className="series-finish">
                   <strong>
-                    Série terminée · {state.score?.wins}/{state.roundLimit}{" "}
+                    Missions terminées · {state.score?.wins}/{state.roundLimit}{" "}
                     missions réussies
                   </strong>
                   <p>
-                    {state.score?.wins === state.roundLimit
-                      ? "Brigade de compétition !"
-                      : "La prochaine série sera la bonne."}
+                    La Blackout Crew bloque la sortie. Un dernier combat pour
+                    reprendre le bureau !
                   </p>
                 </div>
               )}
@@ -1038,6 +1061,16 @@ function App() {
               </div>
               <div className="debrief">
                 <h3>Le petit débrief de la brigade</h3>
+                {state.virusSummary && (
+                  <p>
+                    👾 Verrouillage{" "}
+                    {state.virusSummary.success
+                      ? "repoussé"
+                      : "levé par le secours"}{" "}
+                    : {state.virusSummary.hits}/{state.virusSummary.needed}{" "}
+                    notes, {state.virusSummary.misses} erreurs.
+                  </p>
+                )}
                 {state.highlights?.map((t, i) => (
                   <p key={i}>↳ {t}</p>
                 ))}
@@ -1051,16 +1084,38 @@ function App() {
               {host ? (
                 <button
                   className="button primary"
-                  onClick={() => act("replay")}
+                  onClick={() =>
+                    act(
+                      state.round >= (state.roundLimit ?? 3)
+                        ? "startBoss"
+                        : "replay",
+                    )
+                  }
                 >
                   {state.round < (state.roundLimit ?? 3)
                     ? `Manche suivante · ${state.round + 1}/${state.roundLimit} →`
-                    : "Nouvelle partie ↻"}
+                    : "Affronter la Blackout Crew →"}
                 </button>
               ) : (
                 <p>En attente de l’hôte pour rejouer…</p>
               )}
             </section>
+          ) : inBoss && state.boss ? (
+            <BossBattle
+              boss={state.boss}
+              phase={phase!}
+              phaseLeft={state.phaseLeft}
+              paused={state.paused.length > 0 || !connected}
+              host={host}
+              missionScore={state.score?.wins ?? 0}
+              roundLimit={state.roundLimit ?? 3}
+              selfId={state.selfId}
+              players={state.players}
+              onAction={act}
+              onKick={(id) =>
+                setKickTarget(state.players.find((p) => p.id === id) || null)
+              }
+            />
           ) : (
             <>
               <div className="game-toolbar">
@@ -1686,6 +1741,15 @@ function App() {
                 </div>
               )}
             </>
+          )}
+          {state.virus && phase === "playing" && (
+            <RhythmLock
+              virus={state.virus}
+              remaining={state.remaining}
+              round={state.round}
+              paused={state.paused.length > 0 || !connected}
+              onAction={act}
+            />
           )}
           {state.paused.length > 0 && (
             <div className="pause-overlay">
