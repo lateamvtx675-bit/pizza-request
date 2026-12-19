@@ -1,5 +1,6 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { MISSIONS, DEFAULT_MISSION } from "../shared/missions.js";
+import { CyberArcade } from "./cyber.js";
 
 export const INGREDIENTS = [
   { id: "mozza", name: "Mozzarella", icon: "🧀" },
@@ -99,6 +100,7 @@ export class Game {
       random,
     });
     this.rooms = new Map();
+    this.cyber = new CyberArcade(this);
   }
   create(name, socketId) {
     let code;
@@ -340,6 +342,20 @@ export class Game {
           )
           .map((i) => i.id),
       ].sort();
+    if (mission.recipeGroups) {
+      r.target.ingredients = mission.recipeGroups.map(
+        (kind) => pool.find((item) => item.kind === kind).id,
+      );
+      if (r.round >= 2 && mission.bonusKind) {
+        const extra = pool.find(
+          (item) =>
+            item.kind === mission.bonusKind &&
+            !r.target.ingredients.includes(item.id),
+        );
+        if (extra) r.target.ingredients.push(extra.id);
+      }
+      r.target.ingredients.sort();
+    }
     if (previous && JSON.stringify(previous) === JSON.stringify(r.target))
       r.target.quantity = (r.target.quantity % 3) + 1;
     r.cart = { ingredients: [], quantity: 1, address: null };
@@ -371,6 +387,9 @@ export class Game {
     r.reactions = [];
     r.liveAction = null;
     r.sabotage = null;
+    r.virus = null;
+    r.virusSummary = null;
+    r.boss = null;
     r.signalTimes = {};
     r.cartChangedAt = this.now();
     r.players.forEach((p, i) => {
@@ -426,6 +445,7 @@ export class Game {
   }
   finish(r, win, reason) {
     if (r.phase === "result") return;
+    if (r.virus) this.cyber.endVirus(r, false, false);
     r.phase = "result";
     r.win = win;
     r.reason = reason;
@@ -509,14 +529,20 @@ export class Game {
       return;
     }
     if (type === "start") return this.start(r, p);
+    if (type === "startBoss") return this.cyber.startBoss(r, p);
     if (type === "replay") {
-      if (r.hostId !== p.id || r.phase !== "result")
+      if (r.hostId !== p.id || !["result", "boss-result"].includes(r.phase))
         throw Error("Seul l’hôte peut relancer après le résultat.");
+      if (r.phase === "result" && r.round === r.roundLimit)
+        throw Error(
+          "Affrontez la Blackout Crew avant de recommencer la série.",
+        );
       r.phase = "lobby";
       if (r.round >= r.roundLimit) {
         r.round = 0;
         r.score = { wins: 0, losses: 0 };
         r.history = [];
+        r.boss = null;
       } else if (r.missionRotation) {
         const ids = Object.keys(MISSIONS);
         r.mission = ids[(ids.indexOf(r.mission) + 1) % ids.length];
@@ -527,8 +553,14 @@ export class Game {
       r.cursors = {};
       return;
     }
+    if (type === "bossWord") {
+      if (r.players.some((p) => !p.connected))
+        throw Error("La partie est en pause.");
+      return this.cyber.word(r, p, value);
+    }
     if (r.phase !== "playing" || r.players.some((p) => !p.connected))
       throw Error("La partie est en pause.");
+    if (type === "pulse") return this.cyber.pulse(r, p, value);
     if (type === "signal") {
       if (!Object.hasOwn(SIGNALS, value)) throw Error("Réaction inconnue.");
       if (this.now() - (r.signalTimes[p.id] ?? -Infinity) < 1800)
@@ -574,6 +606,10 @@ export class Game {
       submit: "submit",
       closeAd: "ad",
     }[type];
+    if (r.virus)
+      throw Error(
+        "Le faux site est verrouillé : terminez le mini-jeu de rythme !",
+      );
     if (!permission || !this.role(r, p).controls.includes(permission))
       throw Error("Ton rôle ne contrôle pas cette action.");
     if (type === "ingredient") {
@@ -697,6 +733,7 @@ export class Game {
       kind: "virus",
     };
     this.log(r, `Cart Goblin : ${detail}`);
+    this.cyber.startVirus(r);
   }
   checkHighFive(r) {
     if (r.boost.used || !r.players.every((p) => r.boost.votes.includes(p.id)))
@@ -731,7 +768,13 @@ export class Game {
         r.players.find((x) => !x.bot && x.connected) ||
         r.players.find((x) => !x.bot)
       )?.id;
-    if (!["lobby", "result"].includes(r.phase))
+    if (["boss", "boss-briefing"].includes(r.phase))
+      this.cyber.finishBoss(
+        r,
+        false,
+        `${p.name} n’est plus dans la brigade. Rejouez ensemble.`,
+      );
+    else if (!["lobby", "result", "boss-result"].includes(r.phase))
       this.finish(
         r,
         false,
@@ -752,14 +795,20 @@ export class Game {
       const dt = Math.max(0, now - r.lastTick);
       r.lastTick = now;
       if (r.players.some((p) => !p.connected)) continue;
-      if (["briefing", "countdown", "rotation"].includes(r.phase)) {
+      if (
+        ["briefing", "countdown", "rotation", "boss-briefing"].includes(r.phase)
+      ) {
         r.phaseLeft -= dt;
         if (r.phaseLeft <= 0) {
           if (r.phase === "briefing") {
             r.phase = "countdown";
             r.phaseLeft = this.countMs;
-          } else r.phase = "playing";
+          } else r.phase = r.phase === "boss-briefing" ? "boss" : "playing";
         }
+        continue;
+      }
+      if (r.phase === "boss") {
+        this.cyber.tickBoss(r, dt);
         continue;
       }
       if (r.phase !== "playing") continue;
@@ -799,6 +848,14 @@ export class Game {
         continue;
       }
       const elapsed = r.duration - r.remaining;
+      if (r.virus) {
+        this.cyber.tickVirus(r, dt);
+        if (!r.remaining) {
+          this.finish(r, false, "Le temps est écoulé.");
+          continue;
+        }
+        if (r.virus) continue;
+      }
       if (!r.promoDone && elapsed >= r.duration * 0.2) {
         r.promoDone = true;
         if (r.difficulty === "rush") this.sabotage(r);
@@ -812,6 +869,7 @@ export class Game {
           this.log(r, `La promotion a modifié la quantité du panier.`);
         }
       }
+      if (r.virus) continue;
       if (!r.solo && !r.rotated && r.remaining <= r.duration / 2) {
         r.rotated = true;
         r.rotation = (r.rotation + 1) % r.players.length;
@@ -872,8 +930,11 @@ export class Game {
       reactions: r.phase === "lobby" ? [] : r.reactions || [],
       liveAction: r.phase === "lobby" ? null : r.liveAction,
       sabotage: r.phase === "lobby" ? null : r.sabotage,
+      virus: this.cyber.virusView(r, p),
+      virusSummary: r.virusSummary,
+      boss: this.cyber.bossView(r, p),
     };
-    if (!["lobby", "result"].includes(r.phase)) {
+    if (["briefing", "countdown", "playing", "rotation"].includes(r.phase)) {
       v.owners = Object.fromEntries(
         r.players.flatMap((player) =>
           this.role(r, player).controls.map((c) => [c, player.name]),
