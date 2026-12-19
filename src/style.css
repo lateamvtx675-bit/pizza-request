@@ -2184,3 +2184,710 @@ summary {
     transition: none !important;
   }
 }
+
+/* Party desk: readable request, shared reactions and a cooperative time rescue. */
+.game-grid {
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 24px;
+}
+.role-panel {
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.role-toggle {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  min-height: 48px;
+  align-items: center;
+}
+.role-content {
+  padding: 18px;
+}
+.role-content .role-avatar {
+  display: none;
+}
+.role-content h2 {
+  font-size: 23px;
+  margin: 6px 0 16px;
+}
+.role-section.private {
+  background: transparent;
+  padding: 0;
+  border: 0;
+  margin: 0 0 20px;
+}
+.role-section.private > h3 {
+  font-size: 12px;
+  margin: 0 0 8px;
+}
+.request-ticket {
+  background: #fffce9;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  box-shadow: 3px 4px #b29bcf;
+  padding: 18px;
+  position: relative;
+}
+.request-ticket:before {
+  content: "";
+  position: absolute;
+  width: 58px;
+  height: 14px;
+  background: #ffcc78c9;
+  top: -9px;
+  left: calc(50% - 29px);
+  transform: rotate(-4deg);
+}
+.ticket-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  border-bottom: 2px dashed #d4c8ad;
+  padding-bottom: 12px;
+}
+.ticket-heading > span {
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 1.2px;
+}
+.ticket-heading > small {
+  font-size: 8px;
+  letter-spacing: 0.8px;
+  color: #806b4e;
+}
+.ticket-quantity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 0 12px;
+}
+.ticket-quantity > span {
+  font-size: 30px;
+}
+.ticket-quantity > strong {
+  font-size: 28px;
+  line-height: 1.1;
+  letter-spacing: -0.8px;
+}
+.ticket-items {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.ticket-items > span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+  font-weight: 700;
+  background: #f0e9fa;
+  border: 1px solid #d3bee9;
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.ticket-items b {
+  font-size: 22px;
+}
+.ticket-items .ticket-missing {
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 0;
+}
+.ticket-address {
+  border-top: 2px dashed #d4c8ad;
+  padding-top: 14px;
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.ticket-address > span {
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.ticket-address > strong {
+  font-size: 17px;
+  line-height: 1.4;
+}
+.request-ticket .ticket-footnote {
+  display: block;
+  font-size: 10px;
+  line-height: 1.5;
+  margin-top: 14px;
+  color: #7c6d59;
+}
+.role-panel .bot-radio {
+  margin: 0 14px 16px;
+  padding: 14px;
+  border: 1px solid #95ae73;
+  box-shadow: none;
+  border-radius: 10px;
+}
+.role-panel .bot-radio p {
+  font-size: 12px;
+}
+.role-panel .bot-radio .bot-activity {
+  display: none;
+}
+.mobile-role-icon,
+.ticket-backdrop {
+  display: none;
+}
+.game-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 8;
+  background: #f8f3e7ed;
+  backdrop-filter: blur(8px);
+  padding: 10px 0;
+}
+.party-bar {
+  margin: 0 0 24px;
+  padding: 16px;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  background: #f2e9ff;
+  box-shadow: 3px 3px var(--ink);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+}
+.boost-main {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  flex: 1;
+  min-width: 260px;
+}
+.high-five {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 80px;
+  min-width: 112px;
+  padding: 10px 12px;
+  background: #ffd67b;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  font-weight: 800;
+  font-size: 12px;
+  box-shadow: 3px 3px var(--ink);
+}
+.high-five > span {
+  font-size: 29px;
+}
+.high-five:not(:disabled) {
+  animation: hand-wiggle 3s ease-in-out infinite;
+}
+.high-five:disabled {
+  background: #e5dfed;
+  box-shadow: none;
+}
+.boost-copy > strong {
+  font-size: 14px;
+  display: block;
+}
+.boost-copy > small {
+  display: block;
+  max-width: 330px;
+  font-size: 11px;
+  line-height: 1.5;
+  margin-top: 4px;
+  color: #79658d;
+}
+.high-five-hands {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 8px;
+}
+.high-five-hands > span {
+  width: 25px;
+  height: 25px;
+  display: grid;
+  place-items: center;
+  background: #fffcf2;
+  border: 1.5px solid var(--player-color);
+  border-radius: 50%;
+  font-size: 17px;
+}
+.high-five-hands > span small {
+  display: none;
+}
+.high-five-hands .raised {
+  background: #daefb1;
+  animation: hand-pop 0.3s ease-out;
+}
+.boost-done {
+  background: #e4efcd;
+}
+.reaction-buttons {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.reaction-buttons button {
+  min-width: 60px;
+  min-height: 62px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--ink);
+  border-radius: 10px;
+  background: #fffaf0;
+  padding: 8px;
+}
+.reaction-buttons button > span {
+  font-size: 23px;
+}
+.reaction-buttons small {
+  font-size: 9px;
+  white-space: nowrap;
+}
+.reaction-buttons button:hover:not(:disabled) {
+  background: #ffe0aa;
+  transform: translateY(-2px);
+}
+.reaction-stage:empty {
+  display: none;
+}
+.reaction-stage {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.reaction-bubble {
+  background: #fffcf5;
+  padding: 8px 12px;
+  border: 2px solid;
+  border-radius: 12px 12px 12px 2px;
+  font-size: 12px;
+  animation: hand-pop 0.22s ease-out;
+}
+.reaction-bubble b {
+  font-size: 19px;
+}
+.activity-ribbon {
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  gap: 10px;
+  background: #e7f0d7;
+  border-bottom: 1px solid #c1d19e;
+  padding: 10px 20px;
+  animation: hand-pop 0.2s ease-out;
+}
+.activity-ribbon > span {
+  font-size: 24px;
+  flex-shrink: 0;
+}
+.activity-ribbon p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.ingredient.selected {
+  animation: hand-pop 0.2s ease-out;
+  box-shadow: 2px 3px #cbb4eb;
+}
+.control-title h3 {
+  font-size: 17px;
+}
+.control-title small {
+  font-size: 11px;
+}
+.basket p {
+  font-size: 13px;
+}
+.site-form select {
+  font-size: 14px;
+}
+.performance {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 5px;
+  padding: 16px;
+  margin: 20px 0;
+  background: #fff1c8;
+  border: 1px solid #d6bd7f;
+  border-radius: 12px;
+}
+.performance > span {
+  display: flex;
+  gap: 12px;
+}
+.performance b {
+  font-size: 40px;
+  color: #dbd3bc;
+}
+.performance b.earned {
+  color: #f3a927;
+  text-shadow: 1px 2px var(--ink);
+  animation: hand-pop 0.5s ease-out;
+}
+.performance > strong {
+  font-size: 18px;
+}
+.performance > small {
+  font-size: 11px;
+  max-width: 400px;
+  line-height: 1.5;
+}
+.result-panel {
+  position: relative;
+  overflow: hidden;
+}
+.confetti {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.confetti i {
+  position: absolute;
+  width: 9px;
+  height: 17px;
+  left: calc(var(--n) * 4.2%);
+  top: -25px;
+  background: #ff984f;
+  transform: rotate(calc(var(--n) * 32deg));
+  animation: party-confetti 2.8s calc(var(--n) * 0.045s) ease-in forwards;
+}
+.confetti i:nth-child(3n) {
+  background: #b7d976;
+}
+.confetti i:nth-child(3n + 1) {
+  background: #9670e4;
+}
+@keyframes party-confetti {
+  to {
+    top: 75%;
+    transform: translateX(30px) rotate(680deg);
+    opacity: 0;
+  }
+}
+@keyframes hand-pop {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.5;
+  }
+  70% {
+    transform: scale(1.025);
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+@keyframes hand-wiggle {
+  0%,
+  88%,
+  100% {
+    rotate: 0deg;
+  }
+  92% {
+    rotate: -3deg;
+  }
+  96% {
+    rotate: 3deg;
+  }
+}
+@media (min-width: 721px) and (max-width: 1050px) {
+  .game-grid {
+    grid-template-columns: minmax(0, 1fr) 295px;
+    gap: 18px;
+  }
+  .request-ticket {
+    padding: 14px;
+  }
+  .ticket-items > span {
+    font-size: 14px;
+  }
+  .ticket-quantity > strong {
+    font-size: 24px;
+  }
+}
+@media (max-width: 720px) {
+  .game-grid {
+    display: block;
+  }
+  .role-panel {
+    display: none;
+  }
+  .role-panel.mobile-open {
+    display: block;
+    position: fixed;
+    top: 16px;
+    left: 16px;
+    right: 16px;
+    bottom: 88px;
+    width: auto;
+    max-height: none;
+    z-index: 55;
+    box-shadow: 6px 6px var(--ink);
+  }
+  .role-content {
+    display: block;
+    padding: 18px;
+  }
+  .role-content h2 {
+    font-size: 23px;
+    margin: 5px 0 16px;
+  }
+  .role-panel .role-section.private {
+    padding: 0;
+    margin-bottom: 18px;
+  }
+  .ticket-quantity > strong {
+    font-size: 28px;
+  }
+  .ticket-items > span {
+    font-size: 16px;
+  }
+  .ticket-address > strong {
+    font-size: 17px;
+  }
+  .ticket-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    border: 0;
+    background: #30244296;
+    backdrop-filter: blur(4px);
+  }
+  .mobile-role-icon {
+    display: inline;
+    font-size: 11px;
+  }
+  .desktop-role-icon {
+    display: none;
+  }
+  .mobile-role-button {
+    left: 18px;
+    right: 18px;
+    bottom: 16px;
+    min-height: 52px;
+    background: #ffe3a3;
+    border-radius: 13px;
+    z-index: 56;
+    font-size: 14px;
+  }
+  .party-bar {
+    padding: 12px;
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  .boost-main {
+    min-width: 0;
+    width: 100%;
+    gap: 12px;
+  }
+  .high-five {
+    min-width: 90px;
+    font-size: 11px;
+  }
+  .boost-copy > strong {
+    font-size: 12px;
+  }
+  .boost-copy > small {
+    font-size: 10px;
+  }
+  .reaction-buttons {
+    width: 100%;
+  }
+  .reaction-buttons button {
+    min-width: 0;
+    min-height: 52px;
+  }
+  .reaction-buttons button > span {
+    font-size: 22px;
+  }
+  .reaction-buttons small {
+    font-size: 9px;
+  }
+  .reaction-bubble {
+    font-size: 11px;
+    padding: 6px 9px;
+  }
+  .activity-ribbon {
+    padding: 10px 14px;
+  }
+  .activity-ribbon p {
+    font-size: 11px;
+  }
+  .control-title h3 {
+    font-size: 14px;
+  }
+  .basket p {
+    font-size: 12px;
+  }
+  .site-form select {
+    font-size: 13px;
+  }
+  .notice {
+    bottom: 85px;
+  }
+  .room-page {
+    padding-bottom: 80px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .confetti {
+    display: none;
+  }
+  * {
+    animation: none !important;
+  }
+}
+
+.virus-alert {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  background: #e9d7ff;
+  border-bottom: 3px dashed #7e43b7;
+  padding: 18px 22px;
+  animation: goblin-arrival 0.4s ease-out;
+}
+.virus-face {
+  background: #302442;
+  border-radius: 12px;
+  padding: 9px;
+  font-size: 32px;
+  flex-shrink: 0;
+}
+.virus-alert strong {
+  display: block;
+  font-size: 18px;
+  margin: 4px 0;
+}
+.virus-alert p {
+  margin: 6px 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+.virus-alert small {
+  display: block;
+  font-size: 10px;
+  line-height: 1.5;
+  color: #654288;
+}
+.sabotaged-control {
+  outline: 3px dashed #9955cb;
+  outline-offset: 7px;
+  border-radius: 8px;
+  background: #f3e7ff;
+}
+.kick-player {
+  background: #fff0e7;
+  color: #8d432c;
+  font-size: 10px;
+  font-weight: 700;
+  border: 1px solid #d5a58e;
+  border-radius: 7px;
+  min-height: 38px;
+  padding: 6px 9px;
+}
+.crew-kick {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  min-height: 24px;
+  background: #f1e2d5;
+  border: 1px solid #c9ab93;
+  border-radius: 50%;
+  font-size: 15px;
+  margin-left: 3px;
+}
+.kick-overlay {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #30244299;
+  backdrop-filter: blur(5px);
+  z-index: 80;
+  padding: 20px;
+}
+.kick-dialog {
+  background: #fffaf0;
+  padding: 28px;
+  border: 3px solid var(--ink);
+  border-radius: 18px;
+  box-shadow: 6px 6px var(--ink);
+  width: min(460px, 100%);
+}
+.kick-dialog h2 {
+  font-size: 26px;
+}
+.kick-dialog p {
+  line-height: 1.6;
+  font-size: 14px;
+}
+.kick-dialog > div {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 24px;
+}
+@keyframes goblin-arrival {
+  0% {
+    transform: translateX(-8px);
+    opacity: 0.2;
+  }
+  40% {
+    transform: translateX(5px);
+  }
+  75% {
+    transform: translateX(-3px);
+  }
+  100% {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+@media (max-width: 720px) {
+  .virus-alert {
+    padding: 15px;
+    gap: 10px;
+  }
+  .virus-face {
+    font-size: 26px;
+    padding: 6px;
+  }
+  .virus-alert strong {
+    font-size: 15px;
+  }
+  .virus-alert p {
+    font-size: 12px;
+  }
+  .kick-player {
+    min-width: 38px;
+    font-size: 9px;
+  }
+  .kick-dialog {
+    padding: 22px;
+  }
+  .player-index {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .virus-alert {
+    animation: none;
+  }
+}

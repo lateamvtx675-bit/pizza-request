@@ -11,7 +11,8 @@ export type SoundName =
   | "tick"
   | "ad"
   | "boost"
-  | "signal";
+  | "signal"
+  | "virus";
 
 /** Original procedural soundtrack: a quiet 78 BPM electric-piano loop. No audio files or third-party songs. */
 class GameAudio {
@@ -202,6 +203,7 @@ class GameAudio {
     if (name === "lose") return notes([392, 329.63, 261.63, 196], 0.25, 0.065);
     if (name === "boost") return notes([440, 554.37, 659.25, 880], 0.18, 0.06);
     if (name === "signal") return notes([660, 780], 0.07, 0.035);
+    if (name === "virus") return notes([330, 155, 415, 180], 0.12, 0.045);
     if (name === "error") {
       this.tone(160, t, 0.25, 0.085, bus, "triangle", 80);
       return;

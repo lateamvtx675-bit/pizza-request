@@ -48,6 +48,29 @@ type State = {
   solo?: boolean;
   botsPaused?: boolean;
   botActivity?: string[];
+  boost?: {
+    used: boolean;
+    left: number;
+    cooldown: number;
+    votes: string[];
+    gained: number;
+  };
+  reactions?: {
+    id: string;
+    playerId: string;
+    icon: string;
+    text: string;
+    left: number;
+  }[];
+  liveAction?: {
+    id: string;
+    playerId: string;
+    icon: string;
+    text: string;
+    left: number;
+  };
+  stars?: number;
+  sabotage?: { id: string; field: string; detail: string; left: number };
   mission?: string;
   difficulty?: "rush" | "chill";
   duration?: number;
@@ -61,6 +84,7 @@ type State = {
     win: boolean;
     remaining: number;
     wrong: number;
+    stars?: number;
   }[];
 };
 type Catalog = {
@@ -127,6 +151,8 @@ function App() {
     [musicMuted, setMusicMuted] = useState(gameAudio.musicMuted),
     [copied, setCopied] = useState(false),
     [roleOpen, setRoleOpen] = useState(true),
+    [mobileTicketOpen, setMobileTicketOpen] = useState(false),
+    [kickTarget, setKickTarget] = useState<Player | null>(null),
     [toast, setToast] = useState("");
   const stateRef = useRef<State | null>(null),
     prevRef = useRef<State | null>(null),
@@ -151,13 +177,29 @@ function App() {
   }, []);
   function flash(message: string) {
     setToast((current) =>
-      [...current.split("\n").filter((line) => line && line !== message), message]
+      [
+        ...current.split("\n").filter((line) => line && line !== message),
+        message,
+      ]
         .slice(-3)
         .join("\n"),
     );
     clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(""), 6500);
   }
+  useEffect(() => {
+    if (!mobileTicketOpen || window.innerWidth > 720) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const close = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileTicketOpen(false);
+    };
+    window.addEventListener("keydown", close);
+    return () => {
+      document.body.style.overflow = previous;
+      window.removeEventListener("keydown", close);
+    };
+  }, [mobileTicketOpen]);
   useEffect(() => {
     const onConnect = () => {
       setConnected(true);
@@ -189,12 +231,21 @@ function App() {
       });
       if (s.notice?.id && s.notice.id !== prev?.notice?.id) {
         flash(s.notice.text);
-        sound(s.notice.kind === "error" ? "error" : "promo");
+        sound(
+          s.notice.kind === "error"
+            ? "error"
+            : s.notice.kind === "virus"
+              ? "virus"
+              : s.notice.kind === "boost"
+                ? "boost"
+                : "promo",
+        );
       }
       if (s.phase === "rotation" && prev?.phase !== "rotation") {
         setRoleOpen(true);
         sound("rotation");
       }
+      if (s.phase !== prev?.phase) setMobileTicketOpen(false);
       if (s.phase === "result" && prev?.phase !== "result")
         sound(s.win ? "win" : "lose");
       if (
@@ -213,6 +264,12 @@ function App() {
         sound("tick");
       if (s.ad && !prev?.ad) sound("ad");
       if (
+        s.reactions?.some(
+          (r) => !prev?.reactions?.some((old) => old.id === r.id),
+        )
+      )
+        sound("signal");
+      if (
         prev?.cart &&
         s.cart &&
         JSON.stringify(prev.cart) !== JSON.stringify(s.cart)
@@ -227,11 +284,25 @@ function App() {
       setState(null);
       setError("Ta place est ouverte dans une autre fenêtre.");
     };
+    const onKicked = (data: { message: string }) => {
+      sessionStorage.removeItem(storage);
+      setState(null);
+      stateRef.current = null;
+      prevRef.current = null;
+      setMobileTicketOpen(false);
+      setKickTarget(null);
+      setJoin(false);
+      setCode("");
+      setToast("");
+      setError(data.message);
+      sound("error");
+    };
     socket.on("connect", onConnect);
     socket.on("disconnect", onDisconnect);
     socket.on("state", onState);
     socket.on("catalog", setCatalog);
     socket.on("replaced", onReplaced);
+    socket.on("kicked", onKicked);
     socket.connect();
     return () => {
       socket.off("connect", onConnect);
@@ -239,6 +310,7 @@ function App() {
       socket.off("state", onState);
       socket.off("catalog", setCatalog);
       socket.off("replaced", onReplaced);
+      socket.off("kicked", onKicked);
       socket.disconnect();
     };
   }, []);
@@ -327,6 +399,60 @@ function App() {
       <span>Aucune commande envoyée</span>
     );
   const phase = state?.phase;
+  const brief = { ...state?.teamBrief, ...state?.role?.private };
+  const ticket = (
+    <div className="request-ticket" aria-label="Bon demandé">
+      <div className="ticket-heading">
+        <span>✦ BON DEMANDÉ</span>
+        <small>
+          {state?.role?.knows.length
+            ? "TES INFOS PRIVÉES"
+            : state?.teamBrief?.ingredients ||
+                state?.teamBrief?.address !== undefined
+              ? "INFOS TRANSMISES"
+              : "À DEMANDER À L’ÉQUIPE"}
+        </small>
+      </div>
+      <div className="ticket-quantity">
+        <span>{theme.icon}</span>
+        <strong>
+          {brief.quantity !== undefined
+            ? `${brief.quantity} ${unit(brief.quantity)}`
+            : "Quantité ?"}
+        </strong>
+      </div>
+      <div className="ticket-items">
+        {brief.ingredients ? (
+          brief.ingredients.map((id) => {
+            const item = catalog.ingredients.find((i) => i.id === id);
+            return (
+              <span key={id}>
+                <b>{item?.icon}</b>
+                {item?.name}
+              </span>
+            );
+          })
+        ) : (
+          <p className="ticket-missing">
+            La sélection est sur le bon d’un coéquipier. Demande-lui !
+          </p>
+        )}
+      </div>
+      <div className="ticket-address">
+        <span>📍 {theme.destination}</span>
+        <strong>
+          {brief.address !== undefined && brief.address !== null
+            ? catalog.addresses[brief.address]
+            : "Ton équipe connaît la destination."}
+        </strong>
+      </div>
+      <small className="ticket-footnote">
+        {state?.role?.knows.length
+          ? "Annonce ces infos à voix haute. Le panier, lui, est partagé."
+          : "Ce bon rassemble seulement les infos qui t’ont été transmises."}
+      </small>
+    </div>
+  );
   return (
     <div className="app">
       <header className="topbar">
@@ -605,6 +731,15 @@ function App() {
                             : "En cuisine…"}
                       </span>
                       <span className="player-index">0{i + 1}</span>
+                      {host && !p.bot && p.id !== state.selfId && (
+                        <button
+                          className="kick-player"
+                          aria-label={`Exclure ${p.name}`}
+                          onClick={() => setKickTarget(p)}
+                        >
+                          Exclure
+                        </button>
+                      )}
                       {host && p.bot && (
                         <button
                           className="remove-bot"
@@ -799,8 +934,17 @@ function App() {
             <section
               className={`result-panel panel ${state.win ? "victory" : ""}`}
             >
+              {state.win && (
+                <div className="confetti" aria-hidden="true">
+                  {Array.from({ length: 24 }, (_, i) => (
+                    <i key={i} style={{ "--n": i } as React.CSSProperties} />
+                  ))}
+                </div>
+              )}
               <div className="result-banner">
-                <span className="result-emoji">{state.win ? "🍕" : "⏰"}</span>
+                <span className="result-emoji">
+                  {state.win ? theme.icon : "⏰"}
+                </span>
                 <div>
                   <span className="eyebrow">
                     {state.win ? "MISSION ACCOMPLIE" : "MISSION RATÉE"}
@@ -812,6 +956,35 @@ function App() {
                       : "Un petit débrief, et on remet le four en route ?"}
                   </p>
                 </div>
+              </div>
+              <div
+                className="performance"
+                aria-label={`${state.stars ?? 0} étoiles sur 3`}
+              >
+                <span aria-hidden="true">
+                  {[1, 2, 3].map((n) => (
+                    <b
+                      key={n}
+                      className={n <= (state.stars ?? 0) ? "earned" : ""}
+                    >
+                      ★
+                    </b>
+                  ))}
+                </span>
+                <strong>
+                  {state.stars === 3
+                    ? "Dream Team"
+                    : state.stars === 2
+                      ? "Chaos Masters"
+                      : state.win
+                        ? "Last Second Heroes"
+                        : "Certified Chaos"}
+                </strong>
+                <small>
+                  {state.win
+                    ? "3 ★ : zéro erreur et au moins un tiers du chrono restant. 2 ★ : une erreur maximum."
+                    : "Cette fois, c’est le chaos qui a gagné. On prend notre revanche ?"}
+                </small>
               </div>
               {state.round === (state.roundLimit ?? 3) && (
                 <div className="series-finish">
@@ -839,6 +1012,7 @@ function App() {
                   </span>
                 </div>
               </div>
+
               <div className="order-compare">
                 <article>
                   <span className="eyebrow">LE BON ATTENDU</span>
@@ -893,6 +1067,15 @@ function App() {
                       <i style={{ background: p.color }} />
                       {p.name}
                       {!p.connected ? " · absent" : ""}
+                      {host && !p.bot && p.id !== state.selfId && (
+                        <button
+                          className="crew-kick"
+                          aria-label={`Exclure ${p.name}`}
+                          onClick={() => setKickTarget(p)}
+                        >
+                          ×
+                        </button>
+                      )}
                     </span>
                   ))}
                 </div>
@@ -905,70 +1088,110 @@ function App() {
                   <small>sec</small>
                 </div>
               </div>
-              {state.players.some((p) => p.bot) && (
-                <section
-                  className="bot-radio"
-                  aria-label="Bon transmis à la brigade"
-                >
-                  <div>
-                    <strong>🤖 Le bon de la brigade</strong>
+              <section
+                className={`party-bar ${state.boost?.used ? "boost-done" : ""}`}
+                aria-label="Actions d’équipe"
+              >
+                <div className="boost-main">
+                  <button
+                    className="high-five"
+                    disabled={
+                      phase !== "playing" ||
+                      state.paused.length > 0 ||
+                      !connected ||
+                      state.boost?.used ||
+                      !!state.boost?.votes.includes(state.selfId) ||
+                      (state.boost?.cooldown ?? 0) > 0 ||
+                      (state.duration ?? 60000) - state.remaining < 10000
+                    }
+                    onClick={() => act("highFive")}
+                  >
+                    <span>🙌</span>
+                    {state.boost?.used
+                      ? "+5 s sauvées !"
+                      : state.boost?.votes.includes(state.selfId)
+                        ? "Main levée !"
+                        : "High Five !"}
+                  </button>
+                  <div className="boost-copy">
+                    <strong>
+                      {state.boost?.used
+                        ? "La brigade a frappé ensemble."
+                        : state.boost?.left
+                          ? `Tous ensemble ! ${Math.ceil(state.boost.left / 1000)} s`
+                          : (state.boost?.cooldown ?? 0) > 0
+                            ? `On retente dans ${Math.ceil(state.boost!.cooldown / 1000)} s…`
+                            : "Toutes les mains = +5 secondes"}
+                    </strong>
                     <small>
-                      {state.solo
-                        ? state.difficulty === "rush"
-                          ? "Rush : à toi de composer la sélection ET de valider. Les bots gèrent la quantité, la destination et la publicité."
-                          : "Chill : tous les boutons sont actifs. Les bots peuvent préparer et valider pour toi."
-                        : "Les bots annoncent leurs infos ici. Transmets ton bon si tu en as un."}
+                      {state.boost?.used
+                        ? "Un seul bonus par manche. À vous de finir !"
+                        : (state.duration ?? 60000) - state.remaining < 10000
+                          ? "Disponible après 10 secondes de jeu."
+                          : "Chacun clique dans les 5 s. Les bots participent aussi."}
                     </small>
+                    <div className="high-five-hands">
+                      {state.players.map((p) => (
+                        <span
+                          key={p.id}
+                          title={p.name}
+                          className={
+                            state.boost?.votes.includes(p.id) ? "raised" : ""
+                          }
+                          style={
+                            { "--player-color": p.color } as React.CSSProperties
+                          }
+                        >
+                          {state.boost?.votes.includes(p.id) ? "🙌" : "·"}
+                          <small>{p.name}</small>
+                        </span>
+                      ))}
+                    </div>
                   </div>
-                  <p>
-                    {state.teamBrief?.ingredients
-                      ? `${state.teamBrief.quantity} ${unit(state.teamBrief.quantity!)} · ${ingredientNames(state.teamBrief.ingredients)}`
-                      : "Recette : en attente du lecteur du bon…"}
-                  </p>
-                  {state.solo && (
-                    <>
-                      <button
-                        className="button secondary"
-                        disabled={
-                          phase !== "playing" || state.paused.length > 0
-                        }
-                        onClick={() => act("toggleBots")}
-                      >
-                        {state.botsPaused
-                          ? "Relancer les bots"
-                          : "Mettre les bots en pause"}
-                      </button>
-                      <small>
-                        {state.botsPaused
-                          ? "Bots en pause : à toi de jouer, le chrono continue."
-                          : state.difficulty === "rush"
-                            ? "Ton travail : la sélection ci-dessous, puis le dernier clic. Sans toi, la manche est perdue."
-                            : "Bots en action : ils suivent le bon et réparent le panier."}
-                      </small>
-                    </>
-                  )}
-                  {state.botActivity?.map((message, i) => (
-                    <p key={`${i}:${message}`} className="bot-activity">
-                      ↳ {message}
-                    </p>
-                  ))}
-                  <p>
-                    {state.teamBrief?.address !== undefined &&
-                    state.teamBrief.address !== null
-                      ? `📍 ${catalog.addresses[state.teamBrief.address]}`
-                      : "Adresse : en attente du lecteur du bon…"}
-                  </p>
-                  {!!state.role?.knows.length && (
+                </div>
+                <div
+                  className="reaction-buttons"
+                  aria-label="Réactions rapides"
+                >
+                  {[
+                    { value: "ready", icon: "👌", text: "C’est prêt !" },
+                    { value: "wait", icon: "✋", text: "Attendez !" },
+                    { value: "help", icon: "🛟", text: "Au secours !" },
+                    { value: "oops", icon: "🙈", text: "Oups…" },
+                  ].map((r) => (
                     <button
-                      className="button primary"
-                      disabled={phase !== "playing" || state.paused.length > 0}
-                      onClick={() => act("shareBrief")}
+                      key={r.value}
+                      title={r.text}
+                      aria-label={`Réagir : ${r.text}`}
+                      disabled={
+                        phase !== "playing" ||
+                        state.paused.length > 0 ||
+                        !connected
+                      }
+                      onClick={() => act("signal", r.value)}
                     >
-                      Transmettre mon bon aux bots
+                      <span>{r.icon}</span>
+                      <small>{r.text}</small>
                     </button>
-                  )}
-                </section>
-              )}
+                  ))}
+                </div>
+                <div className="reaction-stage" aria-live="polite">
+                  {state.reactions?.slice(-3).map((r) => {
+                    const player = state.players.find(
+                      (p) => p.id === r.playerId,
+                    );
+                    return (
+                      <span
+                        key={r.id}
+                        className="reaction-bubble"
+                        style={{ borderColor: player?.color }}
+                      >
+                        <b>{r.icon}</b> {player?.name} : {r.text}
+                      </span>
+                    );
+                  })}
+                </div>
+              </section>
               <div className="game-grid">
                 <section
                   className="desktop-window"
@@ -994,6 +1217,56 @@ function App() {
                     <span>☆</span>
                   </div>
                   <div className="pizza-site">
+                    {state.sabotage && (
+                      <div
+                        className="virus-alert"
+                        aria-label="Alerte Cart Goblin"
+                        key={state.sabotage.id}
+                      >
+                        <span className="virus-face" aria-hidden="true">
+                          👾
+                        </span>
+                        <div>
+                          <small>FAUX VIRUS DU JEU</small>
+                          <strong>Cart Goblin a encore frappé !</strong>
+                          <p>{state.sabotage.detail}</p>
+                          <small>
+                            Vérifiez votre bon et réparez le panier. Le virus
+                            est parti, les dégâts restent !
+                          </small>
+                        </div>
+                      </div>
+                    )}
+                    <div
+                      className="activity-ribbon"
+                      key={state.liveAction?.id || "idle"}
+                    >
+                      <span>{state.liveAction?.icon || theme.icon}</span>
+                      <p>
+                        {state.liveAction ? (
+                          <>
+                            <b
+                              style={{
+                                color: state.players.find(
+                                  (p) => p.id === state.liveAction?.playerId,
+                                )?.color,
+                              }}
+                            >
+                              {
+                                state.players.find(
+                                  (p) => p.id === state.liveAction?.playerId,
+                                )?.name
+                              }
+                            </b>{" "}
+                            {state.liveAction.text}
+                          </>
+                        ) : state.remaining <= 15000 ? (
+                          "Dernière ligne droite ! Vérifiez, respirez… cliquez !"
+                        ) : (
+                          "Un seul panier. Plusieurs mains. Qu’est-ce qui pourrait mal se passer ?"
+                        )}
+                      </p>
+                    </div>
                     <div className="site-header">
                       <strong>
                         {theme.brand}
@@ -1014,7 +1287,13 @@ function App() {
                       </div>
                     </div>
                     <div className="site-form">
-                      <section>
+                      <section
+                        className={
+                          state.sabotage?.field === "ingredients"
+                            ? "sabotaged-control"
+                            : ""
+                        }
+                      >
                         <div className="control-title">
                           <h3>
                             <span>01</span> {theme.selection}
@@ -1043,7 +1322,9 @@ function App() {
                           ))}
                         </div>
                       </section>
-                      <section className="quantity-row">
+                      <section
+                        className={`quantity-row ${state.sabotage?.field === "quantity" ? "sabotaged-control" : ""}`}
+                      >
                         <div className="control-title">
                           <h3>
                             <span>02</span> {theme.quantity}
@@ -1079,7 +1360,13 @@ function App() {
                           <span>{unit(state.cart.quantity)}</span>
                         </div>
                       </section>
-                      <section>
+                      <section
+                        className={
+                          state.sabotage?.field === "address"
+                            ? "sabotaged-control"
+                            : ""
+                        }
+                      >
                         <div className="control-title">
                           <h3>
                             <span>03</span> {theme.destination}
@@ -1190,14 +1477,20 @@ function App() {
                 </section>
                 <aside
                   id="my-role"
-                  className={`role-panel ${roleOpen ? "expanded" : ""}`}
+                  className={`role-panel ${roleOpen ? "expanded" : ""} ${mobileTicketOpen ? "mobile-open" : ""}`}
                 >
                   <button
                     className="role-toggle"
-                    onClick={() => setRoleOpen(!roleOpen)}
+                    onClick={() => {
+                      setRoleOpen(window.innerWidth <= 720 ? true : !roleOpen);
+                      setMobileTicketOpen(!mobileTicketOpen);
+                    }}
                   >
-                    <span>✦ TON RÔLE SECRET</span>
-                    <b>{roleOpen ? "−" : "+"}</b>
+                    <span>✦ TON BON & TON RÔLE</span>
+                    <b className="desktop-role-icon">{roleOpen ? "−" : "+"}</b>
+                    <b className="mobile-role-icon">
+                      {mobileTicketOpen ? "Fermer ×" : "Ouvrir ↗"}
+                    </b>
                   </button>
                   {roleOpen && (
                     <div className="role-content">
@@ -1211,6 +1504,10 @@ function App() {
                         {me?.name}, À TOI DE JOUER
                       </span>
                       <h2>{state.role?.name}</h2>
+                      <div className="role-section private">
+                        <h3>Tu sais…</h3>
+                        {ticket}
+                      </div>
                       <div className="role-section">
                         <h3>Tu contrôles…</h3>
                         {state.role?.controls.length ? (
@@ -1231,45 +1528,6 @@ function App() {
                           </p>
                         )}
                       </div>
-                      <div className="role-section private">
-                        <h3>
-                          Tu sais… <span>CONFIDENTIEL</span>
-                        </h3>
-                        {state.role?.knows.length ? (
-                          <>
-                            {state.role.private.quantity !== undefined && (
-                              <>
-                                <strong>
-                                  {state.role.private.quantity}{" "}
-                                  {unit(state.role.private.quantity)}
-                                </strong>
-                                <p>
-                                  {ingredientNames(
-                                    state.role.private.ingredients || [],
-                                  )}
-                                </p>
-                              </>
-                            )}
-                            {state.role.private.address !== undefined && (
-                              <p>
-                                📍{" "}
-                                {catalog.addresses[state.role.private.address!]}
-                              </p>
-                            )}
-                            <small>
-                              Dis-le aux autres. Eux ne voient pas ce bon.
-                            </small>
-                          </>
-                        ) : (
-                          <p>
-                            Ton équipe a les infos. Demande-lui quoi{" "}
-                            {state.role?.controls.includes("submit")
-                              ? "vérifier avant de commander"
-                              : "préparer"}{" "}
-                            !
-                          </p>
-                        )}
-                      </div>
                       <p className="role-tip">
                         {state.solo
                           ? state.difficulty === "rush"
@@ -1281,6 +1539,72 @@ function App() {
                         Parlez en personne ou sur Discord.
                       </p>
                     </div>
+                  )}
+                  {state.players.some((p) => p.bot) && (
+                    <section
+                      className="bot-radio"
+                      aria-label="Bon transmis à la brigade"
+                    >
+                      <div>
+                        <strong>🤖 Le bon de la brigade</strong>
+                        <small>
+                          {state.solo
+                            ? state.difficulty === "rush"
+                              ? "Rush : à toi de composer la sélection ET de valider. Les bots gèrent la quantité, la destination et la publicité."
+                              : "Chill : tous les boutons sont actifs. Les bots peuvent préparer et valider pour toi."
+                            : "Les bots annoncent leurs infos ici. Transmets ton bon si tu en as un."}
+                        </small>
+                      </div>
+                      <p>
+                        {state.teamBrief?.ingredients
+                          ? `${state.teamBrief.quantity} ${unit(state.teamBrief.quantity!)} · ${ingredientNames(state.teamBrief.ingredients)}`
+                          : "Recette : en attente du lecteur du bon…"}
+                      </p>
+                      {state.solo && (
+                        <>
+                          <button
+                            className="button secondary"
+                            disabled={
+                              phase !== "playing" || state.paused.length > 0
+                            }
+                            onClick={() => act("toggleBots")}
+                          >
+                            {state.botsPaused
+                              ? "Relancer les bots"
+                              : "Mettre les bots en pause"}
+                          </button>
+                          <small>
+                            {state.botsPaused
+                              ? "Bots en pause : à toi de jouer, le chrono continue."
+                              : state.difficulty === "rush"
+                                ? "Ton travail : la sélection ci-dessous, puis le dernier clic. Sans toi, la manche est perdue."
+                                : "Bots en action : ils suivent le bon et réparent le panier."}
+                          </small>
+                        </>
+                      )}
+                      {state.botActivity?.map((message, i) => (
+                        <p key={`${i}:${message}`} className="bot-activity">
+                          ↳ {message}
+                        </p>
+                      ))}
+                      <p>
+                        {state.teamBrief?.address !== undefined &&
+                        state.teamBrief.address !== null
+                          ? `📍 ${catalog.addresses[state.teamBrief.address]}`
+                          : "Adresse : en attente du lecteur du bon…"}
+                      </p>
+                      {!!state.role?.knows.length && (
+                        <button
+                          className="button primary"
+                          disabled={
+                            phase !== "playing" || state.paused.length > 0
+                          }
+                          onClick={() => act("shareBrief")}
+                        >
+                          Transmettre mon bon aux bots
+                        </button>
+                      )}
+                    </section>
                   )}
                 </aside>
               </div>
@@ -1375,15 +1699,61 @@ function App() {
       {state && phase === "playing" && (
         <button
           className="mobile-role-button"
+          aria-label={
+            mobileTicketOpen ? "Fermer mon bon" : "✉ Mon bon & mon rôle"
+          }
           onClick={() => {
             setRoleOpen(true);
-            document
-              .getElementById("my-role")
-              ?.scrollIntoView({ behavior: "smooth", block: "start" });
+            setMobileTicketOpen(!mobileTicketOpen);
           }}
         >
-          ✦ Mon rôle
+          {mobileTicketOpen
+            ? "✕ Fermer mon bon"
+            : `✉ ${brief.quantity !== undefined ? `${brief.quantity} ${unit(brief.quantity)} · ` : ""}Mon bon & mon rôle`}
         </button>
+      )}
+      {mobileTicketOpen && state && phase === "playing" && (
+        <button
+          className="ticket-backdrop"
+          aria-label="Fermer le panneau"
+          onClick={() => setMobileTicketOpen(false)}
+        />
+      )}
+      {kickTarget && state && host && (
+        <div className="kick-overlay">
+          <section
+            className="kick-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="kick-title"
+          >
+            <span className="eyebrow">GESTION DE LA BRIGADE</span>
+            <h2 id="kick-title">Exclure {kickTarget.name} ?</h2>
+            <p>
+              {phase === "lobby" || phase === "result"
+                ? "Cette personne retournera à l’accueil. Les autres restent dans le salon."
+                : "La manche s’arrêtera pour ne pas laisser un rôle sans joueur. Vous pourrez relancer avec la brigade restante."}
+            </p>
+            <div>
+              <button
+                className="button secondary"
+                autoFocus
+                onClick={() => setKickTarget(null)}
+              >
+                Annuler
+              </button>
+              <button
+                className="button orange"
+                onClick={() => {
+                  act("kick", kickTarget.id);
+                  setKickTarget(null);
+                }}
+              >
+                Confirmer l’exclusion
+              </button>
+            </div>
+          </section>
+        </div>
       )}
       {toast && state && phase !== "result" && (
         <div className="notice" role="status">
