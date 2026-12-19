@@ -156,6 +156,7 @@ function App() {
     [toast, setToast] = useState("");
   const stateRef = useRef<State | null>(null),
     prevRef = useRef<State | null>(null),
+    leavingRef = useRef(false),
     toastTimer = useRef<number>(0);
   stateRef.current = state;
   function sound(name: SoundName = "click") {
@@ -210,6 +211,7 @@ function App() {
             "enter",
             { mode: "resume", ...JSON.parse(saved) },
             (r: any) => {
+              if (r.ok) leavingRef.current = false;
               if (!r.ok) {
                 sessionStorage.removeItem(storage);
                 setState(null);
@@ -223,6 +225,7 @@ function App() {
       }
     };
     const onState = (s: State) => {
+      if (leavingRef.current) return;
       const prev = prevRef.current;
       const selected = MISSIONS[s.mission || "pizza"] || DEFAULT_MISSION;
       setCatalog({
@@ -280,11 +283,13 @@ function App() {
     };
     const onDisconnect = () => setConnected(false);
     const onReplaced = () => {
+      leavingRef.current = true;
       sessionStorage.removeItem(storage);
       setState(null);
       setError("Ta place est ouverte dans une autre fenêtre.");
     };
     const onKicked = (data: { message: string }) => {
+      leavingRef.current = true;
       sessionStorage.removeItem(storage);
       setState(null);
       stateRef.current = null;
@@ -336,6 +341,7 @@ function App() {
           setError(r.error);
           return;
         }
+        leavingRef.current = false;
         sessionStorage.setItem(
           storage,
           JSON.stringify({ code: r.code, token: r.token }),
@@ -355,6 +361,7 @@ function App() {
     });
   };
   const leave = () => {
+    leavingRef.current = true;
     socket.emit("leave", {}, () => {});
     sessionStorage.removeItem(storage);
     setState(null);
