@@ -26,6 +26,12 @@ export const COLORS = [
   "#9c7829",
 ];
 const copy = (x) => structuredClone(x);
+export const SIGNALS = {
+  ready: { icon: "👌", text: "C’est prêt !" },
+  wait: { icon: "✋", text: "Attendez !" },
+  help: { icon: "🛟", text: "Au secours !" },
+  oops: { icon: "🙈", text: "Oups…" },
+};
 export function rolesFor(n) {
   const role = (name, controls, knows) => ({ name, controls, knows });
   if (n === 2)
@@ -361,6 +367,11 @@ export class Game {
     r.stats = {};
     r.teamBrief = {};
     r.notice = undefined;
+    r.boost = { used: false, left: 0, cooldown: 0, votes: [], gained: 0 };
+    r.reactions = [];
+    r.liveAction = null;
+    r.sabotage = null;
+    r.signalTimes = {};
     r.cartChangedAt = this.now();
     r.players.forEach((p, i) => {
       p.nextBotAt = this.now() + this.briefMs + this.countMs + 1600 + i * 350;
@@ -421,17 +432,37 @@ export class Game {
     r.ad = false;
     r.prepared = copy(r.cart);
     r.score[win ? "wins" : "losses"]++;
+    r.stars = win
+      ? r.wrong === 0 && r.remaining >= r.duration / 3
+        ? 3
+        : r.wrong <= 1
+          ? 2
+          : 1
+      : 0;
     r.history.push({
       round: r.round,
       mission: r.mission,
       win,
       remaining: r.remaining,
       wrong: r.wrong,
+      stars: r.stars,
     });
     this.log(r, win ? (MISSIONS[r.mission] || DEFAULT_MISSION).win : reason);
   }
   action(r, p, type, value) {
+    if (!r.players.includes(p))
+      throw Error("Ta place n’est plus dans ce salon.");
     r.updated = this.now();
+    if (type === "kick") {
+      if (p.id !== r.hostId || p.bot)
+        throw Error("Seul l’hôte peut exclure un joueur.");
+      const target = r.players.find((player) => player.id === value);
+      if (!target || target.id === p.id || target.bot)
+        throw Error("Choisis un autre joueur humain à exclure.");
+      this.leave(r, target);
+      this.log(r, `${p.name} a exclu ${target.name} du salon.`);
+      return;
+    }
     if (
       [
         "setDifficulty",
@@ -498,6 +529,29 @@ export class Game {
     }
     if (r.phase !== "playing" || r.players.some((p) => !p.connected))
       throw Error("La partie est en pause.");
+    if (type === "signal") {
+      if (!Object.hasOwn(SIGNALS, value)) throw Error("Réaction inconnue.");
+      if (this.now() - (r.signalTimes[p.id] ?? -Infinity) < 1800)
+        throw Error("Laisse respirer tes coéquipiers un instant !");
+      r.signalTimes[p.id] = this.now();
+      r.reactions = [
+        ...r.reactions,
+        { id: randomUUID(), playerId: p.id, ...SIGNALS[value], left: 4000 },
+      ].slice(-6);
+      return;
+    }
+    if (type === "highFive") {
+      if (r.boost.used)
+        throw Error("High Five déjà utilisé pour cette manche.");
+      if (r.duration - r.remaining < 10000)
+        throw Error("Le High Five se débloque après 10 secondes de jeu.");
+      if (r.boost.cooldown > 0)
+        throw Error("Reprenez votre souffle avant de réessayer.");
+      if (!r.boost.left) r.boost.left = 5000;
+      if (!r.boost.votes.includes(p.id)) r.boost.votes.push(p.id);
+      this.checkHighFive(r);
+      return;
+    }
     if (type === "toggleBots") {
       if (!r.solo || p.bot || p.id !== r.hostId)
         throw Error("Cette commande est réservée au joueur solo.");
@@ -553,6 +607,7 @@ export class Game {
       if (!r.ad) return;
       r.ad = false;
       this.log(r, `${p.name} a chassé la publicité.`);
+      this.activity(r, p, "🧹", "a éjecté la pub. Bon débarras !");
       return;
     }
     if (type === "submit") {
@@ -588,11 +643,74 @@ export class Game {
     r.cartChangedAt = this.now();
     r.stats[key] = (r.stats[key] || 0) + 1;
     const verb = {
-      ingredient: "a modifié la garniture",
+      ingredient:
+        r.mission === "pizza"
+          ? "a modifié la garniture"
+          : "a modifié la sélection",
       quantity: "a changé la quantité",
       address: "a changé l’adresse",
     }[type];
     this.log(r, `${p.name} ${verb}.`);
+    const mission = MISSIONS[r.mission] || DEFAULT_MISSION;
+    const item = mission.items.find((i) => i.id === value);
+    this.activity(
+      r,
+      p,
+      type === "ingredient" ? item.icon : type === "quantity" ? "🔢" : "📍",
+      type === "ingredient"
+        ? `${r.cart.ingredients.includes(value) ? "ajoute" : "retire"} ${item.name}.`
+        : type === "quantity"
+          ? `passe à ${value} ${value === 1 ? mission.unit : mission.plural}.`
+          : "change la destination. On y est presque !",
+    );
+  }
+  activity(r, p, icon, text) {
+    r.liveAction = { id: randomUUID(), playerId: p.id, icon, text, left: 3500 };
+  }
+  sabotage(r) {
+    const mission = MISSIONS[r.mission] || DEFAULT_MISSION;
+    const field = ["ingredients", "quantity", "address"][this.random(3)];
+    let detail;
+    if (field === "ingredients") {
+      const item = mission.items[this.random(mission.items.length)];
+      const index = r.cart.ingredients.indexOf(item.id);
+      if (index >= 0) r.cart.ingredients.splice(index, 1);
+      else r.cart.ingredients.push(item.id);
+      r.cart.ingredients.sort();
+      detail = `${item.icon} ${item.name} ${index >= 0 ? "retiré du panier" : "ajouté au panier"}.`;
+    } else if (field === "quantity") {
+      r.cart.quantity = (r.cart.quantity % 4) + 1;
+      detail = `Quantité changée : ${r.cart.quantity} ${r.cart.quantity === 1 ? mission.unit : mission.plural}.`;
+    } else {
+      r.cart.address =
+        r.cart.address === null
+          ? this.random(mission.addresses.length)
+          : (r.cart.address + 1 + this.random(mission.addresses.length - 1)) %
+            mission.addresses.length;
+      detail = `Destination remplacée : ${mission.addresses[r.cart.address]}.`;
+    }
+    r.sabotage = { id: randomUUID(), field, detail, left: 10000 };
+    r.cartChangedAt = this.now();
+    r.notice = {
+      id: randomUUID(),
+      text: `Cart Goblin a saboté le panier ! ${detail} Comparez avec votre bon.`,
+      kind: "virus",
+    };
+    this.log(r, `Cart Goblin : ${detail}`);
+  }
+  checkHighFive(r) {
+    if (r.boost.used || !r.players.every((p) => r.boost.votes.includes(p.id)))
+      return;
+    r.boost.used = true;
+    r.boost.left = 0;
+    r.boost.gained = Math.min(5000, r.duration - r.remaining);
+    r.remaining += r.boost.gained;
+    r.notice = {
+      id: randomUUID(),
+      text: "High Five ! Toute la brigade est raccord : +5 secondes !",
+      kind: "boost",
+    };
+    this.log(r, "Toute la brigade a réussi le High Five : +5 secondes.");
   }
   disconnect(socketId) {
     for (const r of this.rooms.values()) {
@@ -645,6 +763,36 @@ export class Game {
         continue;
       }
       if (r.phase !== "playing") continue;
+      r.reactions = r.reactions
+        .map((s) => ({ ...s, left: s.left - dt }))
+        .filter((s) => s.left > 0);
+      if (r.liveAction) {
+        r.liveAction.left -= dt;
+        if (r.liveAction.left <= 0) r.liveAction = null;
+      }
+      if (r.sabotage) {
+        r.sabotage.left -= dt;
+        if (r.sabotage.left <= 0) r.sabotage = null;
+      }
+      r.boost.cooldown = Math.max(0, r.boost.cooldown - dt);
+      if (r.boost.left > 0) {
+        r.boost.left = Math.max(0, r.boost.left - dt);
+        if (!r.botsPaused && r.boost.left > 0 && r.boost.left <= 3800) {
+          for (const p of r.players.filter((p) => p.bot))
+            if (!r.boost.votes.includes(p.id)) r.boost.votes.push(p.id);
+          this.checkHighFive(r);
+        }
+        if (!r.boost.left && !r.boost.used) {
+          r.boost.votes = [];
+          r.boost.cooldown = 5000;
+          r.notice = {
+            id: randomUUID(),
+            text: "High Five raté… il manquait une main ! Réessayez dans 5 secondes.",
+            kind: "miss",
+          };
+          this.log(r, "Le High Five a expiré sans toute la brigade.");
+        }
+      }
       r.remaining = Math.max(0, r.remaining - dt);
       if (!r.remaining) {
         this.finish(r, false, "Le temps est écoulé.");
@@ -653,13 +801,16 @@ export class Game {
       const elapsed = r.duration - r.remaining;
       if (!r.promoDone && elapsed >= r.duration * 0.2) {
         r.promoDone = true;
-        r.cart.quantity = Math.min(4, r.cart.quantity + 1);
-        r.notice = {
-          id: randomUUID(),
-          text: `Promo surprise : vérifiez la quantité de ${(MISSIONS[r.mission] || DEFAULT_MISSION).plural} dans le panier !`,
-          kind: "promo",
-        };
-        this.log(r, `La promotion a modifié la quantité du panier.`);
+        if (r.difficulty === "rush") this.sabotage(r);
+        else {
+          r.cart.quantity = Math.min(4, r.cart.quantity + 1);
+          r.notice = {
+            id: randomUUID(),
+            text: `Promo surprise : vérifiez la quantité de ${(MISSIONS[r.mission] || DEFAULT_MISSION).plural} dans le panier !`,
+            kind: "promo",
+          };
+          this.log(r, `La promotion a modifié la quantité du panier.`);
+        }
       }
       if (!r.solo && !r.rotated && r.remaining <= r.duration / 2) {
         r.rotated = true;
@@ -717,6 +868,10 @@ export class Game {
       solo: !!r.solo,
       botsPaused: !!r.botsPaused,
       botActivity: r.botActivity || [],
+      boost: r.phase === "lobby" ? undefined : r.boost,
+      reactions: r.phase === "lobby" ? [] : r.reactions || [],
+      liveAction: r.phase === "lobby" ? null : r.liveAction,
+      sabotage: r.phase === "lobby" ? null : r.sabotage,
     };
     if (!["lobby", "result"].includes(r.phase)) {
       v.owners = Object.fromEntries(
@@ -746,14 +901,15 @@ export class Game {
         reason: r.reason,
         events: r.events,
         highlights: Object.entries(r.stats)
+          .sort((a, b) => b[1] - a[1])
           .map(([k, n]) => {
             const [id, type] = k.split(":");
             const name =
               r.players.find((p) => p.id === id)?.name ?? "Un joueur";
-            return `${name} ${type === "quantity" ? "a changé la quantité" : type === "address" ? "a changé l’adresse" : "a modifié la garniture"} ${n} fois.`;
+            return `${name} ${type === "quantity" ? "a changé la quantité" : type === "address" ? "a changé l’adresse" : "a modifié la sélection"} ${n} fois.`;
           })
-          .sort((a, b) => b.length - a.length)
           .slice(0, 4),
+        stars: r.stars,
       });
     }
     return v;

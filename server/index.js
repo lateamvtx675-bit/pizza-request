@@ -61,6 +61,7 @@ io.on("connection", (socket) => {
   socket.on(
     "enter",
     guard((d, ack) => {
+      if (seat && !seat.r.players.includes(seat.p)) seat = null;
       if (seat) throw Error("Tu es déjà dans un salon.");
       let result;
       if (d.mode === "resume")
@@ -86,16 +87,32 @@ io.on("connection", (socket) => {
   socket.on(
     "action",
     guard((d, ack) => {
-      if (!seat || seat.p.socketId !== socket.id)
+      if (
+        !seat ||
+        seat.p.socketId !== socket.id ||
+        !seat.r.players.includes(seat.p)
+      )
         throw Error("Rejoins un salon.");
       game.tick();
+      const kicked =
+        d.type === "kick" ? seat.r.players.find((p) => p.id === d.value) : null;
       game.action(seat.r, seat.p, d.type, d.value);
+      if (kicked)
+        io.to(kicked.socketId).emit("kicked", {
+          message:
+            "L’hôte t’a exclu du salon. Tu peux rejoindre une autre brigade.",
+        });
       broadcast(seat.r);
       ack({ ok: true });
     }),
   );
   socket.on("cursor", (d) => {
-    if (!seat || seat.p.socketId !== socket.id || Date.now() - cursorAt < 60)
+    if (
+      !seat ||
+      seat.p.socketId !== socket.id ||
+      !seat.r.players.includes(seat.p) ||
+      Date.now() - cursorAt < 60
+    )
       return;
     cursorAt = Date.now();
     const { r, p } = seat;
