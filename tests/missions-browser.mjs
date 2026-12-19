@@ -11,6 +11,13 @@ const context = await browser.newContext({
 });
 await context.addInitScript(() => {
   window.__audioProbe = { starts: 0, contexts: [] };
+  const NativeAudio = window.Audio;
+  window.Audio = function (...args) {
+    const audio = new NativeAudio(...args);
+    window.__audioProbe.music = audio;
+    return audio;
+  };
+  window.Audio.prototype = NativeAudio.prototype;
   const Base = window.AudioContext;
   window.AudioContext = class extends Base {
     constructor(...a) {
@@ -111,7 +118,9 @@ try {
   await page.waitForFunction(
     () =>
       window.__audioProbe.contexts.some((c) => c.state === "running") &&
-      window.__audioProbe.starts > 4,
+      window.__audioProbe.music &&
+      !window.__audioProbe.music.paused &&
+      window.__audioProbe.music.currentTime > 0.1,
   );
   await page
     .getByRole("button", { name: "Couper la musique", exact: true })
@@ -135,12 +144,19 @@ try {
   await page
     .getByRole("button", { name: "Activer la musique", exact: true })
     .click();
-  await page.waitForFunction((n) => window.__audioProbe.starts > n, quiet);
+  await page.waitForFunction(
+    () => window.__audioProbe.music && !window.__audioProbe.music.paused,
+  );
+  assert.equal(
+    await page.evaluate(() => window.__audioProbe.starts),
+    quiet,
+    "Les SFX restent muets quand seule la musique est relancée",
+  );
   await page
     .getByRole("button", { name: "Activer les sons", exact: true })
     .click();
   console.log(
-    "PASS audio : contexte débloqué par geste, musique planifiée, SFX et musique indépendants.",
+    "PASS audio : contexte débloqué par geste, MP3 Suno en lecture, SFX et musique indépendants.",
   );
   await expect(page.getByRole("button", { name: /Rush ·/ })).toHaveAttribute(
     "aria-pressed",
